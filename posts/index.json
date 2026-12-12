@@ -1,5 +1,21 @@
 [
   {
+    "slug": "pdf-reader-vendetta-android-dropper",
+    "title": "The PDF Reader That Couldn't Read PDFs — Anatomy of a Malaysian Banking Dropper",
+    "description": "A 1.6 MB Android app called PDF Reader with no PDF engine inside. Instead: a poisoned manifest, an in-memory DEX loader, a fake VPN tunnel used as an install gate, and a Telegram-driven payload pipeline aimed at Malaysian banking apps. Full static and isolated dynamic analysis.",
+    "category": "mal",
+    "date": "2026-12-12",
+    "reading_time": "20",
+    "tags": [
+      "android",
+      "malware-analysis",
+      "dropper",
+      "vpnservice",
+      "mitre-attack",
+      "banking-trojan"
+    ]
+  },
+  {
     "slug": "understanding-in-go",
     "title": "Understanding `unsafe` in Go",
     "description": "Go spends a lot of effort convincing you that pointers are tame — bounds-checked slices, no pointer arithmetic, a GC that moves things around behind your back (well, mostly doesn't, but reserves the right to).",

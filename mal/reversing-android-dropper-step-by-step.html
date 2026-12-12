@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2 — dev null notes</title>
+        <meta name="description" content="A complete 0-to-100 walkthrough: install the tools, filter the zip bomb, parse a poisoned binary manifest, dump the resource table, recover an in-memory DEX, read the key out of .rodata, rebuild the C2 protocol, and run it in a lab that cannot call home. Every script is included and every output is real." />
+        <meta name="author" content="mr-dev-null" />
+        <meta name="keywords" content="android, reverse-engineering, malware-analysis, methodology, jadx, frida, ghidra" />
+
+        <meta property="og:title" content="Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2" />
+        <meta property="og:description" content="A complete 0-to-100 walkthrough: install the tools, filter the zip bomb, parse a poisoned binary manifest, dump the resource table, recover an in-memory DEX, read the key out of .rodata, rebuild the C2 protocol, and run it in a lab that cannot call home. Every script is included and every output is real." />
+        <meta property="og:type" content="article" />
+        <meta property="og:url" content="https://mr-dev-null.github.io/mal/reversing-android-dropper-step-by-step.html" />
+        <meta property="og:site_name" content="dev null notes" />
+        <meta property="article:published_time" content="2026-12-12" />
+        <meta property="article:author" content="mr-dev-null" />
+        <meta property="article:tag" content="android" /><meta property="article:tag" content="reverse-engineering" /><meta property="article:tag" content="malware-analysis" /><meta property="article:tag" content="methodology" /><meta property="article:tag" content="jadx" /><meta property="article:tag" content="frida" /><meta property="article:tag" content="ghidra" />
+
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2" />
+        <meta name="twitter:description" content="A complete 0-to-100 walkthrough: install the tools, filter the zip bomb, parse a poisoned binary manifest, dump the resource table, recover an in-memory DEX, read the key out of .rodata, rebuild the C2 protocol, and run it in a lab that cannot call home. Every script is included and every output is real." />
+
+        <link rel="canonical" href="https://mr-dev-null.github.io/mal/reversing-android-dropper-step-by-step.html" />
+        <link rel="stylesheet" href="/style.css" />
+
+        <script type="application/ld+json">{"@context": "[https://schema.org](https://schema.org)", "@type": "BlogPosting", "headline": "Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2", "description": "A complete 0-to-100 walkthrough: install the tools, filter the zip bomb, parse a poisoned binary manifest, dump the resource table, recover an in-memory DEX, read the key out of .rodata, rebuild the C2 protocol, and run it in a lab that cannot call home. Every script is included and every output is real.", "datePublished": "2026-12-12", "author": {"@type": "Person", "name": "mr-dev-null"}, "publisher": {"@type": "Person", "name": "mr-dev-null"}, "url": "https://mr-dev-null.github.io/mal/reversing-android-dropper-step-by-step.html", "keywords": "android, reverse-engineering, malware-analysis, methodology, jadx, frida, ghidra"}</script>
+    </head>
+    <body>
+        <div id="reading-progress"></div>
+        
+        <nav>
+            <a href="/index.html" class="logo">dev null notes</a>
+            <button class="nav-toggle" aria-expanded="false" aria-label="Toggle navigation">[menu]</button>
+            <div class="nav-links">
+                <a href="/pwn/index.html">pwn</a>
+                <a href="/re/index.html">re</a>
+                <a href="/programing/index.html">programing</a>
+                <a href="/mal/index.html">mal</a>
+                <a href="/web/index.html">web</a>
+                <a href="/index.html">home</a>
+                <a href="/about.html">about</a>
+            </div>
+        </nav>
+        <article>
+            <div class="article-header">
+                <span class="category">MAL</span>
+                <h1>Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2</h1>
+                <div class="meta">
+                    <span>December 12, 2026</span>
+                    <span>·</span>
+                    <span>45 min read</span>
+                    <span>·</span><span>#android · #reverse-engineering · #malware-analysis · #methodology · #jadx · #frida · #ghidra</span>
+                </div>
+            </div>
+
+            <div class="toc"><h4>Contents</h4><ol><li><a href="#read-this-first">Read this first</a></li><li><a href="#part-1-what-an-apk-actually-is">Part 1 — What an APK actually is</a></li><li><a href="#part-2-get-a-sample-and-fingerprint-it">Part 2 — Get a sample and fingerprint it</a></li><li><a href="#part-3-step-1-triage-the-archive-before-decompiling">Part 3 — Step 1: triage the archive before decompiling</a></li><li><a href="#part-4-step-2-read-the-manifest-without-trusting-it">Part 4 — Step 2: read the manifest without trusting it</a></li><li><a href="#part-5-step-3-the-resource-table-and-the-paths-that-lie">Part 5 — Step 3: the resource table, and the paths that lie</a></li><li><a href="#part-6-step-4-dex-and-the-decompiler-that-lies">Part 6 — Step 4: DEX, and the decompiler that lies</a></li><li><a href="#part-7-step-5-the-native-library-and-the-key">Part 7 — Step 5: the native library and the key</a></li><li><a href="#part-8-step-6-decrypt-the-config-offline">Part 8 — Step 6: decrypt the config, offline</a></li><li><a href="#part-9-step-7-rebuild-the-protocol-and-fake-the-server">Part 9 — Step 7: rebuild the protocol and fake the server</a></li><li><a href="#part-10-step-8-run-it-where-it-cannot-call-home">Part 10 — Step 8: run it where it cannot call home</a></li><li><a href="#part-11-step-9-find-the-tampering-in-the-bytecode">Part 11 — Step 9: find the tampering in the bytecode</a></li><li><a href="#part-12-step-10-turn-artifacts-into-a-report">Part 12 — Step 10: turn artifacts into a report</a></li><li><a href="#the-scripts-in-one-place">The scripts, in one place</a></li><li><a href="#where-this-leaves-you">Where this leaves you</a></li></ol></div>
+
+            <div class="prose">
+                <h2 id="read-this-first">Read this first</h2>
+<p><strong>Part 2 of 2 — method.</strong> The <a href="/mal/pdf-reader-vendetta-android-dropper.html">findings post</a> says what this sample does. This one is the full walkthrough: from an empty machine to a documented C2 protocol, with nothing skipped.</p>
+<hr>
+<h2 id="part-1-what-an-apk-actually-is">Part 1 — What an APK actually is</h2>
+<p>Before touching the sample, get the mental model right. An APK is a ZIP file with conventions. Every "weird" behaviour later follows from this diagram.</p>
+<figure><img src="/images/pdf-reader-vendetta/10-apk-internals.png" alt="An APK is a zip: binary manifest, resource table, DEX files, native libraries" loading="lazy"><figcaption>Figure 2 — The five things that matter, and where this sample cheats in three of them.</figcaption></figure>
+<p>The five parts you will deal with:</p>
+<ul><li><strong><code>AndroidManifest.xml</code></strong> — not text. A binary format (AXML) made of chunks: a string pool, a resource map, then elements whose attribute <em>names</em> are string indexes. The platform matches attributes by numeric resource ID, which is why a poisoned name does not stop Android.</li><li><strong><code>resources.arsc</code></strong> — the resource table. It maps numeric IDs (<code>0x7f07000b</code>) to types, keys, and values. For file-backed resources the value is a path inside the APK.</li><li><strong><code>classes.dex</code></strong> — Dalvik bytecode. An app can ship several. Each has a class table and a method table; the bytecode is a register machine, not JVM stack code.</li><li><strong><code>res/</code> and <code>assets/</code></strong> — resources and raw files. <code>res/</code> is indexed by the table; <code>assets/</code> is free-form and is where droppers hide things.</li><li><strong><code>lib/&lt;abi&gt;/*.so</code></strong> — native code, loaded with <code>System.loadLibrary</code>. JNI exports are normal ELF symbols, which makes them easy to find and easy to hide behind a generic name.</li></ul>
+<p>There is also <code>META-INF/</code> with signatures. It tells you who signed the APK, and self-signed certificates are the norm for malware.</p>
+<p>The practical consequence: <strong>do not start with a decompiler</strong>. Start with a ZIP listing. Sizes and counts tell you what kind of file you have before any parser can lie to you.</p>
+<hr>
+<h2 id="part-2-get-a-sample-and-fingerprint-it">Part 2 — Get a sample and fingerprint it</h2>
+<p>Use a sample you are authorized to analyze: this one is in the MalwareBazaar corpus, filed under the SHA-256 quoted in the <a href="/mal/pdf-reader-vendetta-android-dropper.html">findings post</a>. I will not walk you through the download itself — the method applies to any sample, and the corpus changes daily.</p>
+<p>MalwareBazaar delivers every entry inside a ZIP protected with the fixed password <code>infected</code>. That is a convention of the corpus, not a secret that belongs to this file, which is why it appears in plain text here while the sample's own keys do not.</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>mkdir -p ~/case &amp;&amp; cd ~/case
+sha256sum sample.zip                 # archive hash
+7z x -pinfected sample.zip -o.
+sha256sum *.apk                      # APK hash
+file *.apk</code></pre></div>
+<p>Record both hashes in a text file with timestamps. That file is your chain of custody, and you will cite it later.</p>
+<div class="callout tip"><strong>Tip:</strong>  The APK filename is often the SHA-256 of the APK. Keep the delivered name. If you rename it, keep a mapping in your notes — otherwise your report will contain a hash that matches nothing you can point to.</div>
+<p>Why <code>7z</code> and not <code>unzip</code>: the archive is AES-encrypted (method 99). <code>unzip</code> stops with "unsupported compression method". This is the first of many places where the standard tool is not the right tool.</p>
+<hr>
+<h2 id="part-3-step-1-triage-the-archive-before-decompiling">Part 3 — Step 1: triage the archive before decompiling</h2>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>zipinfo -l sample.apk | tail -1
+python3 - &lt;&lt;&#x27;PY&#x27;
+import zipfile
+z = zipfile.ZipFile(&quot;sample.apk&quot;)
+print(len(z.infolist()), &quot;entries&quot;)
+for i in sorted(z.infolist(), key=lambda i: i.file_size, reverse=True)[:3]:
+    print(i.file_size, i.filename)
+PY</code></pre></div>
+<p>Real output from this sample:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>377 files, 275076216 bytes uncompressed, 1571086 bytes compressed:  99.4%
+377 entries
+1048576 res/raw/zWHS7.bin
+1048576 res/raw/Ztwe21.bin
+1048576 res/raw/yAMTj13.bin</code></pre></div>
+<p>377 entries, 275 MB uncompressed, from a 1.6 MB file. A 99.4% compression ratio is not a normal app. The distribution is the tell:</p>
+<ul><li>192 <code>.dex</code> files, 188 of them exactly 1 MiB of <code>0x00</code></li><li>34 <code>assets/iDM/*.bin</code>, 1 MiB of zeros each</li><li>37 <code>res/raw/*.bin</code>, same pattern</li><li>four different entries named <code>AndroidManifest.xml</code></li><li>decoy traversal paths and Unicode-confusable names</li><li>the largest real entry is a 631,844-byte <code>classes4.dex</code></li></ul>
+<p>This is a zip bomb aimed at analysis, not at disk space. <code>apktool</code> extracts everything, <code>jadx</code> may try to dexopt every DEX, and a scanner will spend minutes to conclude nothing. Filter first.</p>
+<h3 id="the-filter-script">The filter script</h3>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# filter_apk.py — drop zero-filled padding entries, keep everything real
+import sys, zipfile
+
+def is_padding(data):
+    return len(data) &gt; 256_000 and data.count(b&quot;\x00&quot;) &gt; len(data) * 0.98
+
+src, dst = sys.argv[1], sys.argv[2]
+kept = dropped = 0
+with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, &quot;w&quot;, zipfile.ZIP_DEFLATED) as zo:
+    for info in zi.infolist():
+        data = zi.read(info)
+        if is_padding(data):
+            dropped += 1
+            continue
+        zo.writestr(info, data)
+        kept += 1
+print(&quot;kept=%d dropped=%d&quot; % (kept, dropped))</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>python3 filter_apk.py sample.apk filtered.apk</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>kept=118 dropped=259</code></pre></div>
+<p>118 real entries, 259 padding blocks. <code>filtered.apk</code> is 1.3 MB and behaves like a normal APK for every static tool.</p>
+<div class="callout"><strong>Warning:</strong>  <code>filtered.apk</code> is for static analysis only. Rewriting the ZIP drops the APK signing block and invalidates the <code>META-INF</code> digests, so <code>adb install</code> will reject it. Install the original APK in Part 10; keep the filtered copy for jadx, <code>dexdump</code> and <code>aapt2</code>. Check any APK before trusting it with <code>apksigner verify --print-certs &lt;file&gt;</code>. (If you do need to install a modified build, re-sign it with <code>apksigner sign --ks</code> and a throwaway key.)</div>
+<p>Two quick sanity checks that cost nothing:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>apkid sample.apk</code></pre></div>
+<p>APKiD reports compiler and packer fingerprints. Read the output skeptically: on this sample its two <code>anti_vm</code> hits came from <code>com.mobiroller.core</code>, which only reads <code>Build.MANUFACTURER</code> and <code>Build.TAGS</code> to report the device model back to its dashboard — it never compares them to an emulator. A false positive, and one that would have shipped if I had not traced the two source lines. Rule: APKiD tells you where to look, not what is true.</p>
+<p>Now the most useful two minutes of the whole triage:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>aapt2 dump badging sample.apk</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>warn: unexpected chunk type 0.
+package: name=&#x27;org.xhar.ejqgm.upjf54&#x27; versionCode=&#x27;1&#x27; versionName=&#x27;1.0&#x27; ...
+minSdkVersion:&#x27;26&#x27;
+targetSdkVersion:&#x27;34&#x27;
+uses-permission: name=&#x27;android.permission.REQUEST_INSTALL_PACKAGES&#x27;
+...
+application-label:&#x27;Pdf Editor&#x27;
+application-icon-120:&#x27;res/values/bools.xml/////.png&#x27;
+launchable-activity: name=&#x27;com.netshield.vpn.service.vpn.LandingShell&#x27;</code></pre></div>
+<p>Read those last three lines again. The app calls itself <em>Pdf Editor</em>, its icon path is <code>res/values/bools.xml/////.png</code>, and the activity that starts on launch belongs to the <code>com.netshield.vpn.service.vpn</code> namespace — a VPN package that has no business being the entry point of a PDF tool. That is three findings in one command, before opening a single DEX.</p>
+<p><code>aapt2</code> succeeds where <code>apktool</code> will fail in a moment, because it uses the platform's own parser. Hold on to that asymmetry: it is the proof that the manifest is not damaged, only hostile.</p>
+<div class="callout tip"><strong>Tip:</strong>  Every tool in this guide is free. <code>aapt2</code> and <code>dexdump</code> ship inside the Android SDK build-tools you already installed; jadx, Ghidra, Frida, mitmproxy and CyberChef are open source. The only thing you write yourself is a parser for a file format that stock tools refuse — and that is the part that teaches you the format.</div>
+<hr>
+<h2 id="part-4-step-2-read-the-manifest-without-trusting-it">Part 4 — Step 2: read the manifest without trusting it</h2>
+<h3 id="why-the-usual-tools-fail">Why the usual tools fail</h3>
+<p><code>apktool</code>, <code>jadx</code>, and androguard all parse attribute <em>names</em> to build an XML tree. This sample makes 15 of those names into fragments of markup:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>&#x27; &gt; &lt;/manifest&gt; android:name&#x27;
+&#x27; &gt; &lt;/intent-filter&gt; android:name&#x27;</code></pre></div>
+<p>Every one of the 53 elements gets one extra dummy attribute pointing at one of those strings. The result, rendered as text, is unbalanced:</p>
+<div class="code-wrapper"><div class="code-header"><span>xml</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>&lt;manifest ... attr=&quot;0x0&quot; &gt;
+  &lt;/manifest&gt;
+  android:name=&quot;0x0&quot; package=&quot;org.xhar.ejqgm.upjf54&quot; ...&gt;</code></pre></div>
+<p>Any XML parser dies there. Android does not, because <code>ResXMLTree</code> matches attributes by the resource ID stored next to the name index. The name is decoration for humans; the ID is the truth.</p>
+<p>There is a second trick: a <code>RES_TABLE</code> chunk (type <code>0x0200</code>, 1348 bytes) injected at offset 6888, which breaks parsers that assume a strict chunk order. Android skips unknown chunks; strict parsers do not.</p>
+<figure><img src="/images/pdf-reader-vendetta/06-axml-poisoning.png" alt="The poisoned string pool, and why the runtime ignores it" loading="lazy"><figcaption>Figure 3 — One attribute name is a lie in every element; the resource id next to it is not.</figcaption></figure>
+<h3 id="the-parser">The parser</h3>
+<p>About a hundred lines of <code>struct</code> and no dependencies. The important parts: walk chunks, read the string pool, keep the resource map, then for each start element read each attribute's <code>(ns, name, raw, type, data)</code> and its <code>res_id</code>.</p>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# axml.py — print a binary AndroidManifest.xml without trusting attribute names
+import struct, sys
+
+def u8len(buf, p):
+    &quot;&quot;&quot;A length in a UTF-8 pool is 1 or 2 bytes; 0x80 marks two.&quot;&quot;&quot;
+    n = buf[p]
+    if n &amp; 0x80:
+        return ((n &amp; 0x7F) &lt;&lt; 8) | buf[p + 1], p + 2
+    return n, p + 1
+
+def string_pool(buf, off):
+    hsize = struct.unpack_from(&quot;&lt;H&quot;, buf, off + 2)[0]
+    count = struct.unpack_from(&quot;&lt;I&quot;, buf, off + 8)[0]
+    flags = struct.unpack_from(&quot;&lt;I&quot;, buf, off + 16)[0]
+    start = struct.unpack_from(&quot;&lt;I&quot;, buf, off + 20)[0]
+    utf8 = bool(flags &amp; 0x100)
+    out, base = [], off + start
+    for so in struct.unpack_from(&quot;&lt;%dI&quot; % count, buf, off + hsize):
+        p = base + so
+        if utf8:
+            _, p = u8len(buf, p)           # length in UTF-16 units, unused
+            n, p = u8len(buf, p)           # length in bytes
+            out.append(buf[p:p + n].decode(&quot;utf-8&quot;, &quot;replace&quot;))
+        else:
+            n = struct.unpack_from(&quot;&lt;H&quot;, buf, p)[0]
+            p += 2
+            if n &amp; 0x8000:
+                n = ((n &amp; 0x7FFF) &lt;&lt; 16) | struct.unpack_from(&quot;&lt;H&quot;, buf, p)[0]
+                p += 2
+            out.append(buf[p:p + n * 2].decode(&quot;utf-16-le&quot;, &quot;replace&quot;))
+    return out
+
+def walk(buf):
+    strings, resmap = [], []
+    off, end = 8, struct.unpack_from(&quot;&lt;I&quot;, buf, 4)[0]
+    while off + 8 &lt;= end:
+        ctype, hsize, csize = struct.unpack_from(&quot;&lt;HHI&quot;, buf, off)
+        if csize == 0:
+            break
+        if ctype == 0x0001:
+            strings = string_pool(buf, off)
+        elif ctype == 0x0180:
+            resmap = list(struct.unpack_from(&quot;&lt;%dI&quot; % ((csize - hsize) // 4), buf, off + hsize))
+        elif ctype == 0x0102:
+            _, name_i, a_start, a_size, a_count = struct.unpack_from(&quot;&lt;IIHHH&quot;, buf, off + hsize)
+            attrs = []
+            for i in range(a_count):
+                a = off + hsize + a_start + i * a_size
+                ans, aname, araw, _, _, vtype, vdata = struct.unpack_from(&quot;&lt;IIIHBBI&quot;, buf, a)
+                attrs.append({
+                    &quot;ns&quot;: strings[ans] if ans &lt; len(strings) else &quot;&quot;,
+                    &quot;name&quot;: strings[aname] if aname &lt; len(strings) else &quot;?&quot;,
+                    &quot;raw&quot;: strings[araw] if araw not in (0xFFFFFFFF, -1) and araw &lt; len(strings) else None,
+                    &quot;res_id&quot;: resmap[aname] if aname &lt; len(resmap) else None,
+                    &quot;type&quot;: vtype, &quot;data&quot;: vdata,
+                })
+            yield &quot;start&quot;, (strings[name_i], attrs)
+        elif ctype == 0x0103:
+            _, name_i = struct.unpack_from(&quot;&lt;II&quot;, buf, off + hsize)
+            yield &quot;end&quot;, strings[name_i]
+        off += csize
+
+JUNK = set(&quot;&lt;&gt;&#x27;\n\r\t&quot;)
+
+def render(buf):
+    lines, depth, poisoned, noid = [], 0, 0, 0
+    for kind, payload in walk(buf):
+        if kind == &quot;start&quot;:
+            tag, attrs = payload
+            good = [a for a in attrs if not any(c in a[&quot;name&quot;] for c in JUNK)]
+            bad = [a for a in attrs if a not in good]
+            poisoned += len(bad)
+            noid += sum(1 for a in bad if a[&quot;res_id&quot;] is None)
+            parts = []
+            for a in good:
+                prefix = &quot;android:&quot; if a[&quot;ns&quot;].endswith(&quot;/android&quot;) else &quot;&quot;
+                if a[&quot;raw&quot;] is not None:
+                    val = a[&quot;raw&quot;]
+                elif a[&quot;type&quot;] == 0x12:
+                    val = &quot;true&quot; if a[&quot;data&quot;] else &quot;false&quot;
+                elif a[&quot;type&quot;] == 0x10:
+                    val = str(a[&quot;data&quot;])
+                else:
+                    val = &quot;0x%x&quot; % a[&quot;data&quot;]
+                parts.append(&#x27;%s%s=&quot;%s&quot;&#x27; % (prefix, a[&quot;name&quot;], val))
+            lines.append(&quot;%s&lt;%s %s&gt;&quot; % (&quot;  &quot; * depth, tag, &quot; &quot;.join(parts)))
+            depth += 1
+        else:
+            depth -= 1
+            lines.append(&quot;%s&lt;/%s&gt;&quot; % (&quot;  &quot; * depth, payload))
+    return &quot;\n&quot;.join(lines), poisoned, noid
+
+data = open(sys.argv[1], &quot;rb&quot;).read()
+text, poisoned, noid = render(data)
+print(text)
+print(&quot;\n# dropped %d injected attribute(s); %d carried no resource ID&quot;
+      % (poisoned, noid), file=sys.stderr)</code></pre></div>
+<p>Run it against the manifest you pulled out of the APK:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>unzip -p filtered.apk AndroidManifest.xml &gt; AndroidManifest.xml
+python3 axml.py AndroidManifest.xml &gt; manifest.txt</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code># dropped 53 injected attribute(s); 53 carried no resource ID</code></pre></div>
+<p>53 injected attributes removed, and the file now looks like a manifest. The second number is the more interesting one: every one of the 53 has no entry in the resource map. That is not a coincidence — it is why the platform never acts on them. <code>ResXMLTree</code> matches attributes by <code>res_id</code>, so an attribute with no ID is invisible to Android no matter what its name string says:</p>
+<div class="code-wrapper"><div class="code-header"><span>xml</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>&lt;manifest android:versionCode=&quot;1&quot; android:versionName=&quot;1.0&quot;
+          android:compileSdkVersion=&quot;34&quot; package=&quot;org.xhar.ejqgm.upjf54&quot;
+          platformBuildVersionCode=&quot;34&quot; platformBuildVersionName=&quot;14&quot;&gt;
+  &lt;uses-sdk android:minSdkVersion=&quot;26&quot; android:targetSdkVersion=&quot;34&quot;&gt;
+  &lt;/uses-sdk&gt;
+  &lt;uses-permission android:name=&quot;android.permission.INTERNET&quot;&gt;
+  &lt;/uses-permission&gt;
+  &lt;uses-permission android:name=&quot;android.permission.REQUEST_INSTALL_PACKAGES&quot;&gt;
+  &lt;/uses-permission&gt;</code></pre></div>
+<h3 id="the-one-parsing-detail-that-breaks-naive-parsers">The one parsing detail that breaks naive parsers</h3>
+<p>A string pool has two encodings, and the length prefix is not always one byte.</p>
+<p>When <code>flags &amp; 0x100</code> is set, the pool is UTF-8 and each string begins with <strong>two</strong> lengths: the character count in UTF-16 units, then the byte count. Each of those is stored in one byte, or two when the high bit of the first byte is set — in which case the value is <code>((b0 &amp; 0x7F) &lt;&lt; 8) | b1</code>. When the flag is clear, the pool is UTF-16LE and the length counts 16-bit units, with the same high-bit trick.</p>
+<p>My first version of all three parsers below advanced the offset correctly but used the raw first byte as the length, so every string longer than 127 bytes came out wrong. The helper that fixes it is four lines:</p>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>def u8len(buf, p):
+    &quot;&quot;&quot;A length in a UTF-8 pool is 1 or 2 bytes; 0x80 marks two.&quot;&quot;&quot;
+    n = buf[p]
+    if n &amp; 0x80:
+        return ((n &amp; 0x7F) &lt;&lt; 8) | buf[p + 1], p + 2
+    return n, p + 1</code></pre></div>
+<p>It matters on this sample, not just in theory. The global string pool in <code>resources.arsc</code> is UTF-8, and one value there is 192 bytes:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>0x7f080013 play_whats_new_body  &#x27;Improved connection reliability across regions. ...
+                                    Under-the-hood bug fixes and stability improvements.&#x27;</code></pre></div>
+<p>With the naive version, that 192-byte value was cut at exactly 128 bytes. Its length is stored as <code>80 c0</code>, and the code took the first byte, <code>0x80</code>, as the number. One decoy XML in the APK loses a 143-byte string the same way, also at 128 bytes, because its prefix starts with <code>0x80</code> as well. The manifest itself uses UTF-16, which is exactly why the bug can survive a test run against the one file you happened to check first.</p>
+<p>If your output shows mojibake paths, a truncated string, or no <code>enql.jpeg</code>, suspect the pool reader before the sample. <code>zipinfo</code> and <code>aapt2</code> are not lying to you; your offset arithmetic is.</p>
+<h3 id="how-to-read-the-result">How to read the result</h3>
+<p>Do not scan for "suspicious" names. Ask three questions:</p>
+<ul><li><strong>What can it install?</strong> <code>REQUEST_INSTALL_PACKAGES</code> means it can prompt to install another APK. <code>QUERY_ALL_PACKAGES</code> means it can enumerate every app on the device.</li><li><strong>What does it want to sit on top of?</strong> <code>BIND_VPN_SERVICE</code> plus <code>FOREGROUND_SERVICE</code> plus <code>RECEIVE_BOOT_COMPLETED</code> is a persistence and interception combo that no PDF viewer needs.</li><li><strong>What runs without the user?</strong> Every exported component and receiver. <code>BOOT_COMPLETED</code>, <code>SmsReceiver</code>-style names, <code>PackageInstaller</code> result receivers, and anything with <code>android:exported=&quot;true&quot;</code>.</li></ul>
+<p>In this sample the list is a verdict by itself: install packages, query all packages, bind VPN, foreground service, boot completed, exact alarms — declared by an app whose only visible function is displaying a PDF error.</p>
+<p>The components tell you the shape of the app before you read a line of bytecode: a landing activity, a "connect" activity, an invoice popup, a PDF error page, an install relay, a VPN service, a sideload watcher, an auto-link receiver, a status checker, and a file provider.</p>
+<hr>
+<h2 id="part-5-step-3-the-resource-table-and-the-paths-that-lie">Part 5 — Step 3: the resource table, and the paths that lie</h2>
+<p><code>resources.arsc</code> is a second structure with its own chunk format. The parts you need:</p>
+<ul><li>a <strong>global string pool</strong> at the top</li><li>a <strong>package chunk</strong> with a name, a type-name pool, and a key pool</li><li>one <strong>type chunk</strong> per resource type (<code>layout</code>, <code>drawable</code>, <code>string</code>, …)</li><li>per type, an array of entry offsets and entries of <code>{key index, value type, value data}</code></li></ul>
+<p>The classic mistake is trusting the type names. The type list here is <code>[&#x27;style&#x27;, &#x27;color&#x27;, &#x27;dimen&#x27;, &#x27;drawable&#x27;, &#x27;attr&#x27;, &#x27;integer&#x27;, &#x27;layout&#x27;, &#x27;string&#x27;, &#x27;plurals&#x27;, &#x27;?10&#x27;, &#x27;xml&#x27;]</code> — the app's own <code>id</code> resources (<code>pdfUpdateButton</code> = <code>0x7f050071</code>) sit inside the type whose name says <code>attr</code>, and one type name is literally <code>?10</code>. Resolve by numeric ID; use names only for display.</p>
+<p>The second classic mistake is believing the paths. Here is the dumper output for layouts:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>type 7 (layout) entries=13
+  0x7f070000 activity_main                      &#x27;/classes.dex/ .xml&#x27;
+  0x7f070001 custom_dialog                      &#x27;META-INF/classes.dex.xml&#x27;
+  0x7f070002 ime_base_split_test_activity       &#x27;kotlin/annotation/AndroidManifest.xml.xml&#x27;
+  0x7f070004 notification_action                &#x27;kotlin/coroutines/resources.arsc.xml&#x27;</code></pre></div>
+<p>Those look like garbage until you ask the right question: <em>do these paths exist in the archive?</em></p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>unzip -p sample.apk resources.arsc &gt; resources.arsc
+python3 arsc.py resources.arsc --type layout
+python3 respath.py resources.arsc sample.apk</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>96/96 paths exist in the APK</code></pre></div>
+<p>Every path resolves. The layouts are valid binary XML and render correctly on a device. Nothing is corrupted. The names are chosen so that a human scrolling a ZIP listing sees <code>classes.dex/ .xml</code> and skips it. That is triage evasion, not breakage.</p>
+<div class="callout info"><strong>Info:</strong>  Run the path check against the <strong>original</strong> APK, not the filtered one. Filtering removes padding, and a path that used to resolve can look missing. This is exactly the kind of unforced error that turns into a wrong report.</div>
+<h3 id="the-two-scripts">The two scripts</h3>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# arsc.py — dump resources.arsc (types, keys, values)
+import struct, sys
+
+def u16(b, o): return struct.unpack_from(&quot;&lt;H&quot;, b, o)[0]
+def u32(b, o): return struct.unpack_from(&quot;&lt;I&quot;, b, o)[0]
+
+def u8len(b, p):
+    &quot;&quot;&quot;A length in a UTF-8 pool is 1 or 2 bytes; 0x80 marks two.&quot;&quot;&quot;
+    n = b[p]
+    if n &amp; 0x80:
+        return ((n &amp; 0x7F) &lt;&lt; 8) | b[p + 1], p + 2
+    return n, p + 1
+
+def pool(b, off):
+    hsize, count = u16(b, off + 2), u32(b, off + 8)
+    utf8 = bool(u32(b, off + 16) &amp; 0x100)
+    base = off + u32(b, off + 20)
+    out = []
+    for i in range(count):
+        p = base + u32(b, off + hsize + 4 * i)
+        if utf8:
+            _, p = u8len(b, p)
+            n, p = u8len(b, p)
+            out.append(b[p:p + n].decode(&quot;utf-8&quot;, &quot;replace&quot;))
+        else:
+            n = u16(b, p); p += 2
+            if n &amp; 0x8000:
+                n = ((n &amp; 0x7FFF) &lt;&lt; 16) | u16(b, p); p += 2
+            out.append(b[p:p + n * 2].decode(&quot;utf-16-le&quot;, &quot;replace&quot;))
+    return out
+
+b = open(sys.argv[1], &quot;rb&quot;).read()
+only = sys.argv[sys.argv.index(&quot;--type&quot;) + 1] if &quot;--type&quot; in sys.argv else None
+
+gpool = pkg = None
+off = u16(b, 2)
+while off + 8 &lt;= len(b):
+    t, size = u16(b, off), u32(b, off + 4)
+    if not size: break
+    if t == 0x0001 and gpool is None: gpool = pool(b, off)
+    elif t == 0x0200: pkg = off; break
+    off += size
+
+name = b[pkg + 12:pkg + 268].decode(&quot;utf-16-le&quot;, &quot;replace&quot;).split(&quot;\x00&quot;)[0]
+tnames = pool(b, pkg + u32(b, pkg + 268))
+keys = pool(b, pkg + u32(b, pkg + 276))
+print(&quot;package=%s types=%s keys=%d&quot; % (name, tnames, len(keys)))
+
+o = pkg + u16(b, pkg + 2)
+while o &lt; pkg + u32(b, pkg + 4) and o + 8 &lt;= len(b):
+    t, size = u16(b, o), u32(b, o + 4)
+    if not size: break
+    if t == 0x0201:
+        tid, count, start = b[o + 8], u32(b, o + 12), u32(b, o + 16)
+        tname = tnames[tid - 1] if 0 &lt; tid &lt;= len(tnames) else &quot;?%d&quot; % tid
+        if only is None or only == tname:
+            print(&quot;type %d (%s) entries=%d&quot; % (tid, tname, count))
+            base = o + start
+            for i, eo in enumerate(struct.unpack_from(&quot;&lt;%dI&quot; % count, b, o + u16(b, o + 2))):
+                if eo == 0xFFFFFFFF: continue
+                ep = base + eo
+                key, dtype, data = keys[u32(b, ep + 4)], b[ep + 11], u32(b, ep + 12)
+                val = repr(gpool[data]) if dtype == 0x03 and data &lt; len(gpool) else &quot;0x%08x&quot; % data
+                print(&quot;  0x7f%02x%04x %-36s %s&quot; % (tid, i, key, val))
+    o += size</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# respath.py — do the file paths in resources.arsc exist in the APK?
+import struct, sys, zipfile
+
+def u16(b, o): return struct.unpack_from(&quot;&lt;H&quot;, b, o)[0]
+def u32(b, o): return struct.unpack_from(&quot;&lt;I&quot;, b, o)[0]
+
+def u8len(b, p):
+    &quot;&quot;&quot;A length in a UTF-8 pool is 1 or 2 bytes; 0x80 marks two.&quot;&quot;&quot;
+    n = b[p]
+    if n &amp; 0x80:
+        return ((n &amp; 0x7F) &lt;&lt; 8) | b[p + 1], p + 2
+    return n, p + 1
+
+def pool(b, off):
+    hsize, count = u16(b, off + 2), u32(b, off + 8)
+    utf8 = bool(u32(b, off + 16) &amp; 0x100)
+    base, out = off + u32(b, off + 20), []
+    for i in range(count):
+        p = base + u32(b, off + hsize + 4 * i)
+        if utf8:
+            _, p = u8len(b, p)
+            n, p = u8len(b, p)
+            out.append(b[p:p + n].decode(&quot;utf-8&quot;, &quot;replace&quot;))
+        else:
+            n = u16(b, p); p += 2
+            if n &amp; 0x8000:
+                n = ((n &amp; 0x7FFF) &lt;&lt; 16) | u16(b, p); p += 2
+            out.append(b[p:p + n * 2].decode(&quot;utf-16-le&quot;, &quot;replace&quot;))
+    return out
+
+b = open(sys.argv[1], &quot;rb&quot;).read()
+names = set(zipfile.ZipFile(sys.argv[2]).namelist())
+
+strings = pkg = None
+off = u16(b, 2)
+while off + 8 &lt;= len(b):
+    t, size = u16(b, off), u32(b, off + 4)
+    if not size: break
+    if t == 0x0001 and strings is None: strings = pool(b, off)
+    elif t == 0x0200: pkg = off; break
+    off += size
+
+tnames = pool(b, pkg + u32(b, pkg + 268))
+keys = pool(b, pkg + u32(b, pkg + 276))
+found = total = 0
+o = pkg + u16(b, pkg + 2)
+while o &lt; pkg + u32(b, pkg + 4) and o + 8 &lt;= len(b):
+    t, size = u16(b, o), u32(b, o + 4)
+    if not size: break
+    if t == 0x0201:
+        tid, count, start = b[o + 8], u32(b, o + 12), u32(b, o + 16)
+        tname = tnames[tid - 1] if 0 &lt; tid &lt;= len(tnames) else &quot;?%d&quot; % tid
+        for i, eo in enumerate(struct.unpack_from(&quot;&lt;%dI&quot; % count, b, o + u16(b, o + 2))):
+            if eo == 0xFFFFFFFF: continue
+            ep = start + o + eo
+            if b[ep + 11] != 0x03: continue
+            data = u32(b, ep + 12)
+            if data &gt;= len(strings): continue
+            path = strings[data]
+            if not path.endswith((&quot;.xml&quot;, &quot;.png&quot;, &quot;.jpg&quot;, &quot;.webp&quot;)): continue
+            total += 1
+            ok = path in names
+            found += ok
+            print(&quot;%s %-8s %-38s %s&quot; % (&quot;OK  &quot; if ok else &quot;MISS&quot;, tname,
+                  keys[u32(b, ep + 4)][:38], path))
+    o += size
+print(&quot;\n%d/%d paths exist in the APK&quot; % (found, total))</code></pre></div>
+<p>The only difference between "96/96" and "44/96" is which APK you pass: the same script, a different input, the opposite conclusion. Keep a note of it — that is how a clean finding turns into a wrong report.</p>
+<hr>
+<h2 id="part-6-step-4-dex-and-the-decompiler-that-lies">Part 6 — Step 4: DEX, and the decompiler that lies</h2>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>jadx --no-res -d jadx_out filtered.apk</code></pre></div>
+<p><code>--no-res</code> skips resources, which are not your problem here. Point your editor at <code>jadx_out/sources</code> and answer three questions:</p>
+<ul><li>which class is the <code>Application</code>?</li><li>what does it load, and from where?</li><li>what runs before the first activity is visible?</li></ul>
+<p>On this sample the <code>Application</code> is <code>com.glass.wild.Hmeatoyster</code>. It holds one asset whose name is random Unicode noise and ends in <code>enql.jpeg</code>. That file is RC4 with a two-byte key (<code>Up</code>), and what comes out is a ZIP containing exactly one file: a 421,372-byte <code>classes.dex</code>.</p>
+<h3 id="the-call-that-hides-inside-arithmetic-noise">The call that hides inside arithmetic noise</h3>
+<p>The loader itself lives in <code>c.b.a.a.d(ClassLoader, File, List&lt;File&gt;)</code>, in a later dex. What it does, in order:</p>
+<ul><li>unlocks hidden APIs (<code>HiddenApiBypass.addHiddenApiExemptions(&quot;L&quot;)</code>)</li><li>collects candidate files: every file in the <code>app_nest</code> directory plus the asset list</li><li>for each one, checks the <code>PK</code> magic; if it is a ZIP, extracts every <code>.dex</code> entry <strong>in memory</strong>; otherwise treats the bytes as a raw DEX</li><li>builds <code>InMemoryDexClassLoader(buffers, classLoader.getParent())</code></li><li>reflectively overwrites the app's <code>ClassLoader.parent</code> with that loader, so the manifest-declared stage-1 activities resolve</li></ul>
+<p>Nothing is written to disk. That is the whole trick, and it is roughly thirty lines.</p>
+<p>Finding the caller is the hard part. <code>Hmeatoyster.attachBaseContext</code> is 408 instructions, and the counts inside it are not an accident:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>93 × iget     86 × const     59 × mul-int
+58 × iput     50 × add-int   47 × sub-int
+12 × invoke-virtual</code></pre></div>
+<p>Almost all of it is arithmetic between fields and float constants that feeds other fields and changes nothing observable. It exists to make a decompiler give up or emit nonsense, and it worked well enough that the first reading of the Java said "no loader call here". The bytecode says otherwise:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>unzip -p filtered.apk classes2.dex &gt; classes2.dex
+dexdump -d classes2.dex | grep -B3 -A3 &quot;Lc/b/a/a;.d&quot;</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>0a2054: 5471 8f03        |0304: iget-object v1, v7, Lcom/glass/wild/Hmeatoyster;.r:Landroid/content/Context;
+0a2058: 6e10 1a00 0100   |0306: invoke-virtual {v1}, Landroid/content/Context;.getClassLoader:()Ljava/lang/ClassLoader;
+0a205e: 0c01             |0309: move-result-object v1
+0a2060: 7130 d901 0108   |030a: invoke-static {v1, v0, v8}, Lc/b/a/a;.d:(Ljava/lang/ClassLoader;Ljava/io/File;Ljava/util/List;)V // method@01d9</code></pre></div>
+<p>Two details worth copying into your notes. First, <code>dexdump</code> prints the reference as <code>Lc/b/a/a;.d:</code> — a dot, not <code>-&gt;</code>. A grep for <code>Lc/b/a/a;-&gt;d</code> returns nothing and you conclude the call does not exist. Second, the call is at <code>030a</code>, near the end of a method that starts with hundreds of instructions of noise, which is exactly why an automated triage pass misses it.</p>
+<p><code>attachBaseContext</code> runs before <code>onCreate</code> and before any activity, so stage 1 is already loaded by the time the icon is tapped. That is the finding, and it came from four lines of <code>dexdump</code>, not from the decompiler.</p>
+<div class="callout tip"><strong>Tip:</strong>  jadx is a convenience, not an oracle. <code>dexdump</code> ships with the SDK build-tools; <code>baksmali</code> is the other public option; <code>jadx-gui</code> can show you smali for a single method.</div>
+<h3 id="recovering-stage-2">Recovering stage 2</h3>
+<p>The second stage never touches the disk on its own, so you reconstruct it offline:</p>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# stage2.py — pull the in-memory DEX out of the RC4-wrapped asset
+import hashlib, io, sys, zipfile
+
+def rc4(key, data):
+    s, j = list(range(256)), 0
+    for i in range(256):
+        j = (j + s[i] + key[i % len(key)]) &amp; 0xFF
+        s[i], s[j] = s[j], s[i]
+    out, i, j = bytearray(), 0, 0
+    for byte in data:
+        i = (i + 1) &amp; 0xFF
+        j = (j + s[i]) &amp; 0xFF
+        s[i], s[j] = s[j], s[i]
+        out.append(byte ^ s[(s[i] + s[j]) &amp; 0xFF])
+    return bytes(out)
+
+apk = zipfile.ZipFile(sys.argv[1])
+for name in apk.namelist():
+    if not name.endswith(&quot;enql.jpeg&quot;):
+        continue
+    blob = rc4(b&quot;Up&quot;, apk.read(name))
+    if not blob.startswith(b&quot;PK&quot;):
+        continue
+    print(&quot;asset      :&quot;, name)
+    print(&quot;decrypted  :&quot;, len(blob), hashlib.sha256(blob).hexdigest()[:16])
+    with zipfile.ZipFile(io.BytesIO(blob)) as nested:
+        print(&quot;nested zip :&quot;, nested.namelist())
+        dex = nested.read(&quot;classes.dex&quot;)
+    open(sys.argv[2] + &quot;/classes.dex&quot;, &quot;wb&quot;).write(dex)
+    print(&quot;classes.dex:&quot;, len(dex), hashlib.sha256(dex).hexdigest())</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>mkdir -p stage2 &amp;&amp; python3 stage2.py sample.apk stage2</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>asset      : assets/Ы¦pfЫ–…/enql.jpeg
+decrypted  : 191410 174f75ea39ec4d62
+nested zip : [&#x27;classes.dex&#x27;]
+classes.dex: 421372 08384eed473cfa34ea72f398f4684869478f37c5011dbeb0c0d1e1785080c1ba</code></pre></div>
+<p>The asset name is random Unicode noise, and the only way to find it is to look for the <code>.jpeg</code> suffix and try the key. Two hashes to keep: the decrypted archive and the extracted DEX. The DEX hash is what you cite when you say "stage 2".</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>jadx --no-res -d jadx_stage2 stage2/classes.dex</code></pre></div>
+<p>503 classes, and the real dropper: <code>com.netshield.vpn.service.vpn</code>.</p>
+<hr>
+<h2 id="part-7-step-5-the-native-library-and-the-key">Part 7 — Step 5: the native library and the key</h2>
+<p>The dropper's config is encrypted with a key that comes from native code:</p>
+<div class="code-wrapper"><div class="code-header"><span>java</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>static { System.loadLibrary(&quot;nsk&quot;); }
+native byte[] nativeKey();</code></pre></div>
+<p>Start with symbols, not a disassembler:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>unzip filtered.apk &#x27;lib/*&#x27;
+readelf -Ws lib/x86_64/libnsk.so | grep Java_</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>     5: 00000000000006f0   285 FUNC    GLOBAL DEFAULT   13 Java_com_netshield_vpn_service_vpn_KeyRing_nativeKey</code></pre></div>
+<p>One JNI export. No registration table, no obfuscation. The library also ships for <code>arm64-v8a</code>, <code>armeabi-v7a</code>, and <code>x86</code>, all with the same layout.</p>
+<p>Now look at what the function reads:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>objdump -d --no-show-raw-insn lib/x86_64/libnsk.so | sed -n &#x27;/nativeKey/,/ret/p&#x27; | head -30
+objdump -s -j .rodata lib/x86_64/libnsk.so | head -20</code></pre></div>
+<p>You will see two 16-byte blocks at <code>0x530</code> and <code>0x540</code>, and the loads come from <code>0x540</code> first. That is the trap: reading <code>.rodata</code> linearly assembles the wrong key, and the resulting AES-GCM tag failure looks exactly like "wrong key".</p>
+<h3 id="confirm-with-ghidra">Confirm with Ghidra</h3>
+<p>Save this as <code>KeyRefs.java</code> and run it headless:</p>
+<div class="code-wrapper"><div class="code-header"><span>java</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>import ghidra.app.script.GhidraScript;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.symbol.Reference;
+
+public class KeyRefs extends GhidraScript {
+    public void run() throws Exception {
+        Address base = currentProgram.getImageBase();
+        for (long off : new long[]{0x530, 0x540}) {
+            Address a = base.add(off);
+            println(&quot;AT &quot; + a + &quot; = &quot; + hex(getBytes(a, 16)));
+            for (Reference r : getReferencesTo(a)) {
+                Function f = getFunctionContaining(r.getFromAddress());
+                println(&quot;  from &quot; + r.getFromAddress() + &quot; in &quot; + (f == null ? &quot;?&quot; : f.getName()));
+            }
+        }
+    }
+    String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format(&quot;%02x&quot;, x));
+        return sb.toString();
+    }
+}</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>$GHIDRA/support/analyzeHeadless /tmp/ghidra_proj nsk \
+  -import lib/x86_64/libnsk.so \
+  -scriptPath . -postScript KeyRefs.java -deleteProject</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>AT 00100530 = 5e01c49d...5d9d48da   (16 bytes, truncated here)
+AT 00100540 = 13c64d45...3fb80b79   (16 bytes, truncated here)
+  from 00100713 in Java_com_netshield_vpn_service_vpn_KeyRing_nativeKey
+  from 00100708 in Java_com_netshield_vpn_service_vpn_KeyRing_nativeKey</code></pre></div>
+<p>Two reads, both inside the JNI function. The section header also references <code>0x530</code>; that reference is noise, and telling them apart is the point of scripting it. (The bytes are elided in this post — the point is the two source addresses and which one comes first, not the secret.)</p>
+<figure><img src="/images/pdf-reader-vendetta/08-native-key-layout.png" alt="The two halves and the order they are read" loading="lazy"><figcaption>Figure 4 — Address order and read order are not the same thing.</figcaption></figure>
+<p>The key is the two halves in read order: <code>0x540</code> then <code>0x530</code>. Thirty-two bytes is AES-256. Assemble it without a disassembler:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>od -An -tx1 -j 0x540 -N 16 lib/x86_64/libnsk.so | tr -d &#x27; \n&#x27; &gt; key.hex
+od -An -tx1 -j 0x530 -N 16 lib/x86_64/libnsk.so | tr -d &#x27; \n&#x27; &gt;&gt; key.hex
+wc -c key.hex        # 64 characters = 32 bytes</code></pre></div>
+<p>If you concatenate them in address order instead, you get a perfectly valid 64-character hex string and an AES-GCM tag failure. Keep <code>key.hex</code> for the next step — and keep it out of your screenshots.</p>
+<hr>
+<h2 id="part-8-step-6-decrypt-the-config-offline">Part 8 — Step 6: decrypt the config, offline</h2>
+<p>Twelve encrypted strings in <code>j/f0.java</code> (<code>f531c</code> through <code>f542n</code>) hold the entire configuration: base URL, the five endpoint paths, the query parameter names, the ZIP password, the entry name, and the two preference file names. The format is 12-byte IV, then ciphertext, then the 16-byte GCM tag — which is why a wrong key fails loudly instead of returning garbage.</p>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# decrypt_blobs.py — try a key against every hex/base64 blob in a file
+import base64, re, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+key = bytes.fromhex(open(sys.argv[2]).read().strip())
+text = open(sys.argv[1], &quot;r&quot;, errors=&quot;ignore&quot;).read()
+
+def candidates(s):
+    for m in re.findall(r&#x27;&quot;([A-Za-z0-9+/=]{40,})&quot;&#x27;, s):
+        yield &quot;b64&quot;, m
+    for m in re.findall(r&#x27;&quot;([0-9a-fA-F]{64,})&quot;&#x27;, s):
+        yield &quot;hex&quot;, m
+
+aes = AESGCM(key)
+for kind, value in candidates(text):
+    try:
+        blob = base64.b64decode(value) if kind == &quot;b64&quot; else bytes.fromhex(value)
+        pt = aes.decrypt(blob[:12], blob[12:], None)
+        print(&quot;OK&quot;, kind, pt[:120])
+    except Exception:
+        pass</code></pre></div>
+<p>Practice this on the strings you extracted from the stage-2 sources; the output is JSON with the base URL, endpoint paths, ZIP password, ZIP entry name, and preference file names.</p>
+<p>Three rules for this step:</p>
+<ul><li><strong>Never</strong> let the sample fetch its config for you. Decrypting offline is the difference between analysis and interaction.</li><li>Check the IV length before doubting the key. 12 bytes is standard, 16 is a variant.</li><li>If the tag fails, the order or the key is wrong. Do not "try variations" for an hour; go back to the loads.</li></ul>
+<hr>
+<h2 id="part-9-step-7-rebuild-the-protocol-and-fake-the-server">Part 9 — Step 7: rebuild the protocol and fake the server</h2>
+<p>The endpoint strings mean nothing until you read the call sites. Reading them in order gives you the state machine:</p>
+<ul><li><code>GET /cfg</code> returns a base64 blob that re-keys the client at runtime</li><li><code>GET /prepare?uid=</code> returns a ticket (<code>request_id</code>)</li><li><code>GET /status/&lt;id&gt;?uid=</code> is polled until it returns <code>&quot;status&quot;: &quot;ready&quot;</code>; the interval in my run was about one request every 1.5 seconds</li><li><code>GET /fetch?uid=&amp;request_id=</code> returns the encrypted ZIP</li><li><code>GET /server_status</code> is a health probe</li></ul>
+<p>Plus two details that only exist in code: a fixed <code>User-Agent: ns/1</code>, and a ZIP with a single entry, <code>data.dat</code>.</p>
+<figure><img src="/images/pdf-reader-vendetta/07-c2-protocol.png" alt="Sequence of the C2 protocol, reconstructed from the client" loading="lazy"><figcaption>Figure 5 — The loop is the part worth rebuilding: it is where a fake server either works or hangs forever.</figcaption></figure>
+<h3 id="the-fake-controller">The fake controller</h3>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>#!/usr/bin/env python3
+# fake_c2.py — answers the real protocol, serves a harmless APK
+import base64, json, os, sys, time, uuid
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+KEY = bytes.fromhex(os.environ[&quot;AES_KEY&quot;])     # the key you extracted
+PAYLOAD = sys.argv[1]                           # a ZIP with entry data.dat
+PW = os.environ.get(&quot;PAYLOAD_PW&quot;, &quot;infected&quot;)
+PENDING = int(os.environ.get(&quot;PENDING_POLLS&quot;, &quot;0&quot;))   # demo only; 0 = ready at once
+
+REAL_HOST = os.environ[&quot;REAL_C2_HOST&quot;]          # the origin from your decrypted config
+REAL_PORT = int(os.environ.get(&quot;REAL_C2_PORT&quot;, &quot;5001&quot;))
+BASE = f&quot;http://{REAL_HOST}:{REAL_PORT}&quot;
+
+TICKETS = {}                                    # rid -&gt; {uid, polls}
+
+def seal(obj):
+    iv = os.urandom(12)
+    return base64.b64encode(iv + AESGCM(KEY).encrypt(iv, json.dumps(obj).encode(), None)).decode()
+
+class H(BaseHTTPRequestHandler):
+    def _send(self, code, body, ctype=&quot;application/json&quot;):
+        self.send_response(code)
+        self.send_header(&quot;Content-Type&quot;, ctype)
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj).encode())
+
+    def do_GET(self):
+        u = urlparse(self.path); q = parse_qs(u.query)
+        print(u.path, q, self.headers.get(&quot;User-Agent&quot;), flush=True)
+
+        if u.path == &quot;/server_status&quot;:
+            return self._json(200, {&quot;ok&quot;: True})
+        if u.path == &quot;/cfg&quot;:
+            return self._json(200, {&quot;blob&quot;: seal({
+                &quot;base&quot;: BASE, &quot;p_health&quot;: &quot;/server_status&quot;,
+                &quot;p_prepare&quot;: &quot;/prepare&quot;, &quot;p_status&quot;: &quot;/status/&quot;, &quot;p_fetch&quot;: &quot;/fetch&quot;,
+                &quot;q_uid&quot;: &quot;uid&quot;, &quot;q_reqid&quot;: &quot;request_id&quot;,
+                &quot;zip_pw&quot;: PW, &quot;zip_entry&quot;: &quot;data.dat&quot;,
+                &quot;t_cfg&quot;: &quot;vendetta_pro_cfg&quot;, &quot;t_log&quot;: &quot;vendetta_pro_logs&quot;,
+                &quot;issued_at&quot;: int(time.time()), &quot;ttl_s&quot;: 3600})})
+        if u.path == &quot;/prepare&quot;:
+            uid = (q.get(&quot;uid&quot;) or [&quot;&quot;])[0]
+            if not uid:
+                return self._json(400, {&quot;error&quot;: &quot;missing uid&quot;})
+            rid = uuid.uuid4().hex
+            TICKETS[rid] = {&quot;uid&quot;: uid, &quot;polls&quot;: 0}
+            return self._json(200, {&quot;request_id&quot;: rid})
+        if u.path.startswith(&quot;/status/&quot;):
+            rid = u.path.rsplit(&quot;/&quot;, 1)[1]
+            t = TICKETS.get(rid)
+            if not t or t[&quot;uid&quot;] != (q.get(&quot;uid&quot;) or [&quot;&quot;])[0]:
+                return self._json(404, {&quot;error&quot;: &quot;unknown ticket&quot;})
+            t[&quot;polls&quot;] += 1
+            ready = t[&quot;polls&quot;] &gt; PENDING
+            print(f&quot;[{rid}] poll {t[&#x27;polls&#x27;]} -&gt; {&#x27;ready&#x27; if ready else &#x27;pending&#x27;}&quot;, flush=True)
+            return self._json(200, {&quot;status&quot;: &quot;ready&quot; if ready else &quot;pending&quot;})
+        if u.path == &quot;/fetch&quot;:
+            rid = (q.get(&quot;request_id&quot;) or [&quot;&quot;])[0]
+            t = TICKETS.get(rid)
+            if not t or t[&quot;uid&quot;] != (q.get(&quot;uid&quot;) or [&quot;&quot;])[0]:
+                return self._json(404, {&quot;error&quot;: &quot;unknown ticket&quot;})
+            if t[&quot;polls&quot;] &lt;= PENDING:
+                return self._json(409, {&quot;error&quot;: &quot;not ready&quot;})
+            return self._send(200, open(PAYLOAD, &quot;rb&quot;).read(), &quot;application/octet-stream&quot;)
+        self._json(404, {&quot;error&quot;: &quot;not found&quot;})
+
+ThreadingHTTPServer((&quot;127.0.0.1&quot;, 5001), H).serve_forever()</code></pre></div>
+<p>The ticket check is not a security feature — this server only talks to your emulator — but it keeps the lab honest: a wrong <code>request_id</code> returns 404 and an early <code>/fetch</code> returns 409, so the client's own error handling is exercised instead of being masked by a server that answers everything.</p>
+<p><code>PENDING_POLLS</code> exists so you can watch the loop on purpose. The default of <code>0</code> means the first <code>/status</code> is already ready — which is also what the recorded run did <strong>after</strong> the harness bug described below was fixed.</p>
+<p>Test the controller before you involve the sample. Start it with <code>PENDING_POLLS=2</code> for this check:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>RID=$(curl -s &#x27;http://127.0.0.1:5001/prepare?uid=ADB-WAN-APP&#x27; | jq -r .request_id)
+curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; &quot;http://127.0.0.1:5001/status/$RID?uid=other&quot;
+curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; &quot;http://127.0.0.1:5001/fetch?uid=ADB-WAN-APP&amp;request_id=$RID&quot;
+for i in 1 2 3; do curl -s &quot;http://127.0.0.1:5001/status/$RID?uid=ADB-WAN-APP&quot;; echo; done</code></pre></div>
+<p>That prints <code>404</code>, <code>409</code>, then <code>pending</code>, <code>pending</code>, <code>ready</code> — the exact states above, without a single packet leaving the host. If your server does not produce that sequence, the emulator will not produce anything useful either.</p>
+<p><code>jq</code> is the only extra utility here; <code>python3 -c</code> works as a substitute if you would rather not install it.</p>
+<h3 id="build-the-payload-zip-and-start-the-server">Build the payload ZIP and start the server</h3>
+<p>The client does not hardcode the archive password: it reads <code>zip_pw</code> out of the config it just decrypted, then opens the download with it. That means the fake server can supply a password of your choosing — you do not need the operator's. Pick one, use it in both places, and keep the real value out of your notes:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>export REAL_C2_HOST=&#x27;&lt;the C2 host from your decrypted config&gt;&#x27;
+export REAL_C2_PORT=5001
+export AES_KEY=$(cat key.hex)         # the native key, from Part 7
+export PAYLOAD_PW=&#x27;infected&#x27;          # any value; it only has to match
+cp /path/to/harmless.apk data.dat
+7z a -tzip -p&quot;$PAYLOAD_PW&quot; payload.zip data.dat
+python3 fake_c2.py payload.zip</code></pre></div>
+<p>Use a harmless APK as <code>data.dat</code> — never the malware's real second stage. The server now hands out the protocol fields, the archive password, and a ciphertext sealed with the real key, so the client accepts it exactly like the live controller's.</p>
+<p><code>base</code> deserves a warning. The client writes the value from <code>/cfg</code> into its preferences and builds every later request from it, so <code>base</code> must be the same origin your proxy rule matches. Pointing it at <code>10.0.2.2</code> — the emulator's alias for the host — looks convenient and breaks the chain: the addon sees a host it was not told to map and kills the request. The recorded run used the real origin, and the listing above follows it.</p>
+<p>Two things to notice. The config blob is encrypted with the key you extracted, so the app accepts it exactly like the real one. And the status key must be <code>status</code> — my first fake server returned <code>{&quot;state&quot;: &quot;ready&quot;}</code> and the app kept polling. That was a harness bug, not malware behaviour, and it is the single most common way people misread a dropper.</p>
+<h3 id="the-proxy-rule">The proxy rule</h3>
+<div class="code-wrapper"><div class="code-header"><span>python</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code># mitm_addon.py — rewrite the C2, kill everything else
+import os
+from mitmproxy import http
+
+# The origin from your decrypted config. The findings post prints it defanged.
+REAL = (os.environ[&quot;REAL_C2_HOST&quot;], int(os.environ.get(&quot;REAL_C2_PORT&quot;, &quot;5001&quot;)))
+LOCAL = (&quot;127.0.0.1&quot;, 5001)       # your fake controller
+
+def request(flow: http.HTTPFlow) -&gt; None:
+    if (flow.request.pretty_host, flow.request.port) == REAL:
+        flow.request.host, flow.request.port = LOCAL
+        flow.request.scheme = &quot;http&quot;
+        return
+    flow.kill()</code></pre></div>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>mitmdump -s mitm_addon.py --listen-host 0.0.0.0 --listen-port 8081</code></pre></div>
+<p>Default-deny matters more than logging here. A proxy that forwards "just this once" is not a lab.</p>
+<hr>
+<h2 id="part-10-step-8-run-it-where-it-cannot-call-home">Part 10 — Step 8: run it where it cannot call home</h2>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>emulator -avd lab34 -no-window -no-audio -no-boot-anim \
+         -gpu swiftshader_indirect -no-snapshot -no-metrics -port 5554 &amp;
+adb wait-for-device
+adb install -r -g sample.apk     # original, not filtered.apk — see the warning above</code></pre></div>
+<p>Root the emulator (Google APIs images allow it), then enforce the block <em>before</em> launching the app. Use a dedicated chain per address family: repeated runs then replace the policy instead of stacking rules, and each rule's position is explicit.</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>adb root
+
+# IPv4: loopback, the host proxy port, the emulator DNS. Reject the rest.
+adb shell &#x27;
+iptables -D OUTPUT -j LAB_OUT 2&gt;/dev/null
+iptables -F LAB_OUT 2&gt;/dev/null; iptables -X LAB_OUT 2&gt;/dev/null
+iptables -N LAB_OUT
+iptables -A LAB_OUT -o lo -j ACCEPT
+iptables -A LAB_OUT -d 10.0.2.2 -p tcp --dport 8081 -j ACCEPT
+iptables -A LAB_OUT -d 10.0.2.3 -p udp --dport 53 -j ACCEPT
+iptables -A LAB_OUT -d 10.0.2.3 -p tcp --dport 53 -j ACCEPT
+iptables -A LAB_OUT -j REJECT
+iptables -I OUTPUT 1 -j LAB_OUT
+&#x27;
+
+# IPv6: nothing outside loopback is needed.
+adb shell &#x27;
+ip6tables -D OUTPUT -j LAB6_OUT 2&gt;/dev/null
+ip6tables -F LAB6_OUT 2&gt;/dev/null; ip6tables -X LAB6_OUT 2&gt;/dev/null
+ip6tables -N LAB6_OUT
+ip6tables -A LAB6_OUT -o lo -j ACCEPT
+ip6tables -A LAB6_OUT -j REJECT
+ip6tables -I OUTPUT 1 -j LAB6_OUT
+&#x27;
+
+adb shell &#x27;settings put global http_proxy 10.0.2.2:8081&#x27;</code></pre></div>
+<p>The IPv4 chain allows exactly one host service — the proxy on 8081 — not the whole <code>10.0.2.2</code> address. Allowing the address would also expose every other listener on your host, which is a door you do not need open. DNS is optional: with a system HTTP proxy the guest rarely resolves names itself, so drop those two rules if your run does not need them.</p>
+<p>IPv6 is not optional. <code>iptables</code> only manages IPv4; <code>ip6tables</code> is a separate rule set, and an image with an IPv6 default route can leave your lab by a path your IPv4 rules never see. In the recorded run I had not added the IPv6 chain: the image had a default IPv6 route via router advertisement, a probe to a public IPv6 address lost 100% of its packets, and <code>ip6tables -L OUTPUT</code> was empty. The loss was the image's behaviour, not my rule, which is exactly the kind of accident an isolation claim must not rest on. <code>ip6tables</code> is present on the API 34 image (<code>/system/bin/ip6tables</code>); if it is missing on yours, change images rather than assume the guest has no IPv6.</p>
+<p>Verify the rules, not the ping:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>adb shell &#x27;iptables -vnL LAB_OUT; ip6tables -vnL LAB6_OUT&#x27;
+adb shell &#x27;ping -c1 -W2 8.8.8.8; ping6 -c1 -W2 2606:4700:4700::1111&#x27;</code></pre></div>
+<p>Both probes must fail, and the counters on the <code>REJECT</code> rules must increase while they fail. A single failed ping proves one packet was dropped, not that the policy is what you think it is.</p>
+<p>Two layers, two jobs. The system proxy is not the security boundary: an app can bypass a proxy, and many samples do exactly that. The egress chains make a direct connection to the real origin impossible — only the proxy port is reachable — and the <code>mitm_addon.py</code> default-deny handles anything that still arrives at the proxy. If you find yourself disabling one of the two layers "just to get it working", stop: that is the moment the lab stops being a lab.</p>
+<h3 id="frida">Frida</h3>
+<p>Push the matching <code>frida-server</code> for the emulator ABI and start it. Take the server build from the same release as your <code>frida-tools</code> version (<code>frida --version</code>), asset name <code>frida-server-&lt;version&gt;-android-x86_64.xz</code>, and unpack it:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>adb push frida-server-android-x86_64 /data/local/tmp/frida-server
+adb shell &#x27;chmod 755 /data/local/tmp/frida-server&#x27;
+adb shell &#x27;su 0 /data/local/tmp/frida-server &amp;&#x27;
+adb forward tcp:27042 tcp:27042</code></pre></div>
+<p>A minimal hook for the loader:</p>
+<div class="code-wrapper"><div class="code-header"><span>javascript</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>// hook.js — log the hidden-API bypass and the classloader swap
+Java.perform(function () {
+    var App = Java.use(&quot;com.glass.wild.Hmeatoyster&quot;);
+    App.onCreate.implementation = function () {
+        console.log(&quot;[hook] Application.onCreate&quot;);
+        return this.onCreate();
+    };
+    var DexCL = Java.use(&quot;dalvik.system.InMemoryDexClassLoader&quot;);
+    DexCL.$init.overload(&quot;[Ljava.nio.ByteBuffer;&quot;, &quot;java.lang.ClassLoader&quot;)
+        .implementation = function (bufs, parent) {
+            console.log(&quot;[hook] InMemoryDexClassLoader, buffers=&quot; + bufs.length);
+            return this.$init(bufs, parent);
+        };
+});</code></pre></div>
+<p>Attach by PID. On this build, attaching by package name failed, and Python's <code>session.create_script</code> did not expose the <code>Java</code> global; the CLI worked:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>frida -H 127.0.0.1:27042 -p $(adb shell pidof org.xhar.ejqgm.upjf54) -l hook.js -q</code></pre></div>
+<h3 id="the-click-through">The click-through</h3>
+<p>Now launch and do exactly what a victim does: open the app, accept the VPN prompt, wait for the fake "update" sheet, tap it. Watch three streams at once:</p>
+<div class="code-wrapper"><div class="code-header"><span>bash</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>adb logcat -s HMEA:V NsApi:V NsConnect:V NsProv:V
+tail -f fake_c2.log
+mitmdump -s mitm_addon.py --listen-port 8081</code></pre></div>
+<p>What you should see, in order: hidden-API bypass, DEX injection, the config request, the ticket, the polling, the download, and the VPN interface. On this sample the run produced:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>HMEA: HAB addHiddenApiExemptions result=true
+HMEA: DEX inject OK (2 DEXes via IMCL)
+GET /cfg                 ua=ns/1
+GET /prepare?uid=ADB-WAN-APP
+GET /status/&lt;id&gt;          (85 in run 1, all pending; 1 in run 2)
+GET /fetch</code></pre></div>
+<p>The first run sent 85 status requests, roughly one every 1.5 seconds, and every one of them was useless: my server answered <code>{&quot;state&quot;:&quot;ready&quot;}</code> and the client only reads <code>status</code>. The run ended when I restarted the server and the client's next request hit a closed listener — the log shows a 502, not a client-side timeout. After I added the key, the next run needed exactly one poll.</p>
+<p>So the "86 requests" figure that appears in my notes is 85 plus 1 across two runs. It is not a constant in the sample, and presenting it as one would be describing a harness bug as malware behaviour. That is the sort of number you should always trace back to the log before quoting it.</p>
+<p>Then the file landed in <code>cache/wk/</code> as <code>ADB-WAN-APP-&lt;ticket&gt;.pkg</code>, 20,894 bytes, and its hash matched the payload the fake server served.</p>
+<h3 id="a-record-you-can-cite">A record you can cite</h3>
+<p>Two runs produced the chain, and the difference between them is the useful part:</p>
+<ul><li>run 1 — ticket <code>34940ed5…</code>, 85 <code>/status</code> requests, every one pending, ended by a harness restart (HTTP 502), no download</li><li>run 2 — ticket <code>c255c1ad…</code>, one <code>/status</code>, then <code>/fetch</code> returned 9,966 bytes</li><li>dropped file — <code>cache/wk/ADB-WAN-APP-c255c1ad….pkg</code>, 20,894 bytes, SHA-256 <code>40ad5fff…be9f9d</code></li></ul>
+<p>Keep the controller log, the proxy log and logcat in one directory, a subdirectory per run. A report that quotes a request count without the log it came from is a rumour with a hash attached.</p>
+<figure><img src="/images/pdf-reader-vendetta/01-vpn-consent.png" alt="The VPN consent dialog, captured in the isolated run" loading="lazy"><figcaption>Figure 6 — The gate: the flow waits for this dialog, then continues after roughly eight seconds even if the tunnel never comes up.</figcaption></figure>
+<figure><img src="/images/pdf-reader-vendetta/02-fake-play-update.png" alt="The fake Google Play update sheet over a fake invoice" loading="lazy"><figcaption>Figure 7 — A fake Play Store sheet rendered inside the app over a fake invoice named invoice10-12-2026.pdf. The victim never leaves the PDF viewer; the Update button is the whole social-engineering step.</figcaption></figure>
+<p>Both screenshots come from the same run as the log above. If your run reaches the second screen and the proxy log stays empty, look upstream: the C2 work starts after the VPN step, and the client only waits about eight seconds for the tunnel before continuing anyway (<code>j.b0</code>). A missing tunnel delays the flow; it does not prove the flow is impossible. An empty proxy log is a harness problem first, a malware finding second.</p>
+<h3 id="what-that-tunnel-actually-routes">What that tunnel actually routes</h3>
+<p><code>TunnelService</code> calls <code>addAllowedApplication()</code> for <code>com.android.vending</code> and <code>com.google.android.gms</code>. That is an <strong>allowlist</strong>: only those packages are routed into the VPN, and every other app — including the dropper — stays on the normal network. The <code>ConnectivityService</code> line from the run shows it directly:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>Routes: [ 0.0.0.0/0 -&gt; 0.0.0.0 tun0, ::/0 unreachable ]
+Uids: &lt;{10128-10128, 10134-10134, 20128-20128, 20134-20134}&gt;
+OwnerUid: 10192</code></pre></div>
+<p><code>10128</code> is Play Services/GSF, <code>10134</code> is the Play Store, and <code>10192</code> — the sample — is not in the VPN's UID set. Because the service never reads from the TUN descriptor, only those two packages lose connectivity. The device is not cut off, and the sample's own C2 traffic still reaches your proxy, which is exactly why the run works.</p>
+<p>This is a useful habit for any VPN-based sample: read <code>addAllowedApplication</code> versus <code>addDisallowedApplication</code> before writing the sentence "the malware blocks the victim's traffic". The two calls produce opposite behaviour.</p>
+<hr>
+<h2 id="part-11-step-9-find-the-tampering-in-the-bytecode">Part 11 — Step 9: find the tampering in the bytecode</h2>
+<p><code>t.a.y(Context, String)</code> is the method that should open the target app once the payload is in place. On this sample it does not: at offset zero it starts <code>PdfErrorActivity</code> and returns. Everything in this part is a <strong>static</strong> finding. The recorded run never produced a successful install — the test payload was already present — so what the run confirms is the screen, not the install.</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>0000: new-instance v0, Intent
+0002: const-class v1, PdfErrorActivity
+0004: invoke-direct  Intent.&lt;init&gt;(ctx, PdfErrorActivity)
+0007: const/high16 v1, 0x14000000
+0009: invoke-virtual Intent.addFlags
+000c: invoke-virtual ctx.startActivity
+000f: const/4 v0, #int 1
+0010: return v0</code></pre></div>
+<p>The method returns unconditionally at <code>0x0010</code>, and the code that would open the target app starts at <code>0x0011</code> with nothing branching to it. That is dead code — compiled, then patched by hand. The inference is direct: a successful install still lands on the fake error page instead of inside the banking app, because the branch that would launch it cannot be reached.</p>
+<p>The run agrees about the consequence, not the cause. After <code>/fetch</code> and the ZIP decryption, the next activity to appear in logcat was <code>PdfErrorActivity</code>, which is exactly what this method starts; the <code>PackageInstaller</code> session and its prompt never appeared, because the payload was already installed. So the screen is observed, the install is not, and the two are worth keeping apart in a report.</p>
+<p>To find this class of tampering systematically:</p>
+<ul><li>list every <code>return</code> and check whether anything branches after it</li><li>check the exception table — a handler can still reach code after a return</li><li>compare the method's size with the decompiled body; a large gap is a hint</li><li>confirm with runtime behaviour if the branch is reachable</li></ul>
+<p><code>dexdump -d</code> shows offsets and branch targets; <code>baksmali</code> gives you labels, which is easier to eyeball for large methods.</p>
+<figure><img src="/images/pdf-reader-vendetta/03-pdf-error-update.png" alt="The fake PDF error page that the patched method always shows" loading="lazy"><figcaption>Figure 8 — The user-visible result of the patch: an error page with an Update button, which loops back into the same download flow.</figcaption></figure>
+<hr>
+<h2 id="part-12-step-10-turn-artifacts-into-a-report">Part 12 — Step 10: turn artifacts into a report</h2>
+<p>Keep three labels and use them literally:</p>
+<ul><li><strong>Fact</strong> — observed in an artifact or a run, with a path, an offset, or a hash.</li><li><strong>Inference</strong> — follows from facts by a stated argument, but was not observed.</li><li><strong>Hypothesis</strong> — plausible, untested, labelled as such.</li></ul>
+<p>Every claim in the findings post is one of these. The final payload was never in my possession, so overlay, ATS abuse, and OTP theft are inference or hypothesis, not fact.</p>
+<h3 id="three-findings-i-rejected">Three findings I rejected</h3>
+<ul><li><strong>"The resource table is corrupted."</strong> It is not. All 96 paths resolve and the layouts render. The correct claim is "resource paths are renamed to evade triage".</li><li><strong>"Anti-VM behaviour detected."</strong> Every APKiD hit traced to a third-party SDK's generic checks, not to the dropper.</li><li><strong>"The installer is gated behind Accessibility."</strong> The installer branch was never exercised: the test payload was already installed, so the code took the "already installed" path. <code>dumpsys package</code> proved it.</li></ul>
+<p>Each of these was plausible and each would have shipped in a report if I had not gone back to the artifact.</p>
+<hr>
+<h2 id="the-scripts-in-one-place">The scripts, in one place</h2>
+<p>Everything custom in this guide fits in ten small files. Nothing is hidden in a repo you have to clone:</p>
+<ul><li><code>filter_apk.py</code> — drops zero-filled padding, ~15 lines</li><li><code>axml.py</code> — the manifest parser, ~100 lines</li><li><code>arsc.py</code> — the resource-table dumper, ~60 lines</li><li><code>respath.py</code> — the path-existence checker, ~55 lines</li><li><code>stage2.py</code> — RC4 + nested ZIP + DEX extraction, ~50 lines</li><li><code>decrypt_blobs.py</code> — AES-GCM over candidate strings, ~25 lines</li><li><code>fake_c2.py</code> — the controller, ~75 lines</li><li><code>mitm_addon.py</code> — map-or-kill proxy rule, ~12 lines</li><li><code>KeyRefs.java</code> — Ghidra headless script for the native key, ~30 lines</li><li><code>hook.js</code> — Frida hook for <code>InMemoryDexClassLoader</code>, ~15 lines</li></ul>
+<p>About 400 lines of Python across the first eight, plus two files in other languages. The Python dependencies are <code>cryptography</code> for AES-GCM and <code>mitmproxy</code> for the addon; everything else is the standard library. The reason the scripts are short is that the format knowledge is the work; once you know the offsets, the code is mechanical.</p>
+<hr>
+<h2 id="where-this-leaves-you">Where this leaves you</h2>
+<p>You now have the full chain: a filtered APK, a readable manifest, a resource map with its lies exposed, the in-memory stage, the key, the config, the protocol, and a run that proves the protocol executes. That is the same evidence the findings post summarizes.</p>
+<p>If something here does not reproduce on your sample, the difference is usually one of three things: a different build, a harness bug of yours, or a step you skipped because a tool "looked like it worked". The last one is the expensive one.</p>
+            </div>
+        </article>
+
+        <footer>
+            <span>&copy; <span class="copyright-year">2026</span> dev null notes</span>
+            <span>
+            <a href="https://github.com/mr-dev-null" style="color:var(--dim);text-decoration:none;margin-right:12px;transition:color .15s" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--dim)'">github</a>
+            <a href="/about.html" style="color:var(--dim);text-decoration:none;transition:color .15s" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--dim)'">about</a></span>
+        </footer>
+
+        <script src="/main.js"></script>
+    </body>
+</html>
