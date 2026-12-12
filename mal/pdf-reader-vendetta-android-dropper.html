@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>The PDF Reader That Couldn&#x27;t Read PDFs — Anatomy of a Malaysian Banking Dropper — dev null notes</title>
+        <meta name="description" content="A 1.6 MB Android app called PDF Reader with no PDF engine inside. Instead: a poisoned manifest, an in-memory DEX loader, a fake VPN tunnel used as an install gate, and a Telegram-driven payload pipeline aimed at Malaysian banking apps. Full static and isolated dynamic analysis." />
+        <meta name="author" content="mr-dev-null" />
+        <meta name="keywords" content="android, malware-analysis, dropper, vpnservice, mitre-attack, banking-trojan" />
+
+        <meta property="og:title" content="The PDF Reader That Couldn&#x27;t Read PDFs — Anatomy of a Malaysian Banking Dropper" />
+        <meta property="og:description" content="A 1.6 MB Android app called PDF Reader with no PDF engine inside. Instead: a poisoned manifest, an in-memory DEX loader, a fake VPN tunnel used as an install gate, and a Telegram-driven payload pipeline aimed at Malaysian banking apps. Full static and isolated dynamic analysis." />
+        <meta property="og:type" content="article" />
+        <meta property="og:url" content="https://mr-dev-null.github.io/mal/pdf-reader-vendetta-android-dropper.html" />
+        <meta property="og:site_name" content="dev null notes" />
+        <meta property="article:published_time" content="2026-12-12" />
+        <meta property="article:author" content="mr-dev-null" />
+        <meta property="article:tag" content="android" /><meta property="article:tag" content="malware-analysis" /><meta property="article:tag" content="dropper" /><meta property="article:tag" content="vpnservice" /><meta property="article:tag" content="mitre-attack" /><meta property="article:tag" content="banking-trojan" />
+
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="The PDF Reader That Couldn&#x27;t Read PDFs — Anatomy of a Malaysian Banking Dropper" />
+        <meta name="twitter:description" content="A 1.6 MB Android app called PDF Reader with no PDF engine inside. Instead: a poisoned manifest, an in-memory DEX loader, a fake VPN tunnel used as an install gate, and a Telegram-driven payload pipeline aimed at Malaysian banking apps. Full static and isolated dynamic analysis." />
+
+        <link rel="canonical" href="https://mr-dev-null.github.io/mal/pdf-reader-vendetta-android-dropper.html" />
+        <link rel="stylesheet" href="/style.css" />
+
+        <script type="application/ld+json">{"@context": "[https://schema.org](https://schema.org)", "@type": "BlogPosting", "headline": "The PDF Reader That Couldn't Read PDFs — Anatomy of a Malaysian Banking Dropper", "description": "A 1.6 MB Android app called PDF Reader with no PDF engine inside. Instead: a poisoned manifest, an in-memory DEX loader, a fake VPN tunnel used as an install gate, and a Telegram-driven payload pipeline aimed at Malaysian banking apps. Full static and isolated dynamic analysis.", "datePublished": "2026-12-12", "author": {"@type": "Person", "name": "mr-dev-null"}, "publisher": {"@type": "Person", "name": "mr-dev-null"}, "url": "https://mr-dev-null.github.io/mal/pdf-reader-vendetta-android-dropper.html", "keywords": "android, malware-analysis, dropper, vpnservice, mitre-attack, banking-trojan"}</script>
+    </head>
+    <body>
+        <div id="reading-progress"></div>
+        
+        <nav>
+            <a href="/index.html" class="logo">dev null notes</a>
+            <button class="nav-toggle" aria-expanded="false" aria-label="Toggle navigation">[menu]</button>
+            <div class="nav-links">
+                <a href="/pwn/index.html">pwn</a>
+                <a href="/re/index.html">re</a>
+                <a href="/programing/index.html">programing</a>
+                <a href="/mal/index.html">mal</a>
+                <a href="/web/index.html">web</a>
+                <a href="/index.html">home</a>
+                <a href="/about.html">about</a>
+            </div>
+        </nav>
+        <article>
+            <div class="article-header">
+                <span class="category">MAL</span>
+                <h1>The PDF Reader That Couldn&#x27;t Read PDFs — Anatomy of a Malaysian Banking Dropper</h1>
+                <div class="meta">
+                    <span>December 12, 2026</span>
+                    <span>·</span>
+                    <span>20 min read</span>
+                    <span>·</span><span>#android · #malware-analysis · #dropper · #vpnservice · #mitre-attack · #banking-trojan</span>
+                </div>
+            </div>
+
+            <div class="toc"><h4>Contents</h4><ol><li><a href="#in-60-seconds">In 60 seconds</a></li><li><a href="#introduction">Introduction</a></li><li><a href="#at-a-glance">At a glance</a></li><li><a href="#one-apk-three-namespaces">One APK, three namespaces</a></li><li><a href="#the-apk-that-fights-its-own-manifest">The APK that fights its own manifest</a></li><li><a href="#layer-0-the-loader">Layer 0: the loader</a></li><li><a href="#layer-1-the-dropper">Layer 1: the dropper</a></li><li><a href="#running-it-what-the-lab-confirmed">Running it: what the lab confirmed</a></li><li><a href="#what-is-not-in-this-sample">What is not in this sample</a></li><li><a href="#detection-opportunities">Detection opportunities</a></li><li><a href="#closing-notes">Closing notes</a></li></ol></div>
+
+            <div class="prose">
+                <p><strong>Part 1 of 2 — findings.</strong> The <a href="/mal/reversing-android-dropper-step-by-step.html">step-by-step reversing walkthrough</a> is Part 2.</p>
+<h2 id="in-60-seconds">In 60 seconds</h2>
+<ul><li><strong>What it is.</strong> A real, in-the-wild Android dropper that ships as an app called <em>PDF Reader</em>. I pulled it from the MalwareBazaar public corpus, so the exact file below can be downloaded and checked by anyone.</li><li><strong>What it does.</strong> It contains no PDF code. It loads a second stage from memory, brings up a "VPN" that proxies nothing, downloads an APK from its controller, and installs it.</li><li><strong>Why it matters.</strong> The target list is ten Malaysian banking apps plus two caller-ID apps (Truecaller and Whoscall), and it is fetched remotely — the operator can retarget the campaign without shipping a new build. The theft code lives in the downloaded payload, never in this APK.</li><li><strong>How it was established.</strong> Static analysis plus an isolated emulator run against a local fake controller. The method, command by command, is in <a href="/mal/reversing-android-dropper-step-by-step.html">Part 2</a>.</li></ul>
+<hr>
+<h2 id="introduction">Introduction</h2>
+<p>I spent the last few days pulling apart this sample, which sat in my queue under the name <code>pdf-reader</code>. It installs as <strong>PDF Reader</strong>, shows a PDF viewer icon, and opens something that looks like a document. It contains no PDF rendering code at all.</p>
+<p>What it does contain is a three-stage delivery pipeline: an in-memory DEX loader, a "VPN" that never proxies anything, a download protocol that speaks to a controller over a non-standard port, and a Telegram bot on the other end that gets a message every time someone installs it. The final payload — the part that actually does damage — is never shipped inside the APK. That is the whole point.</p>
+<hr>
+<h2 id="at-a-glance">At a glance</h2>
+<ul><li><strong>Label:</strong> <code>pdf-reader</code> (delivered as an APK named <code>PDF Reader</code>)</li><li><strong>APK SHA-256:</strong> <code>71c4785260ff6b5a4015dae0eb8d9a893a1d8969b2ad96c3474a00bc66819be9</code></li><li><strong>Size:</strong> 1,624,622 bytes (1.6 MB on disk, ~275 MB uncompressed)</li><li><strong>Package:</strong> <code>org.xhar.ejqgm.upjf54</code></li><li><strong>Signer:</strong> self-signed, <code>CN=Android</code></li><li><strong>minSdk / targetSdk:</strong> 26 / 34</li><li><strong>Type:</strong> dropper / loader, not a complete trojan</li><li><strong>Claimed theme:</strong> PDF reader/editor</li><li><strong>Actual interest:</strong> ten Malaysian retail banking apps, plus Truecaller and Whoscall</li><li><strong>Provenance:</strong> MalwareBazaar public corpus — a real campaign build, not a test file</li><li><strong>Confidence:</strong> mechanism <strong>high</strong>, campaign attribution <strong>medium</strong></li></ul>
+<p>The package name is random-looking, and the app declares <code>usesCleartextTraffic=&quot;true&quot;</code>, <code>extractNativeLibs=&quot;true&quot;</code>, and a permission set that no PDF viewer needs: <code>REQUEST_INSTALL_PACKAGES</code>, <code>QUERY_ALL_PACKAGES</code>, <code>BIND_VPN_SERVICE</code>, <code>FOREGROUND_SERVICE</code>, <code>RECEIVE_BOOT_COMPLETED</code>, <code>SCHEDULE_EXACT_ALARM</code>.</p>
+<figure><img src="/images/pdf-reader-vendetta/05-three-stage-chain.png" alt="Three stages: loader inside the APK, dropper in memory, payload on the server" loading="lazy"><figcaption>Figure 1 — What ships, what runs in memory, and what never ships at all.</figcaption></figure>
+<hr>
+<h2 id="one-apk-three-namespaces">One APK, three namespaces</h2>
+<p>Nearly every Android sample I look at has one coherent namespace. This one has three, which is the first hint that it is assembled from parts:</p>
+<ul><li><strong>App identity:</strong> <code>org.xhar.ejqgm.upjf54</code></li><li><strong>Loader <code>Application</code> class:</strong> <code>com.glass.wild.Hmeatoyster</code></li><li><strong>Dropper components:</strong> <code>com.netshield.vpn.service.vpn</code></li><li><strong>Native library:</strong> <code>libnsk.so</code>, exposing exactly one symbol, <code>Java_com_netshield_vpn_service_vpn_KeyRing_nativeKey</code></li></ul>
+<p>Three namespaces in one APK usually means purchased, reused, or leaked code wrapped by something newer. For a defender it is also a cheap fingerprint: legitimate PDF apps do not ship a class called <code>Hmeatoyster</code> next to a VPN service named <code>Netshield</code>.</p>
+<p>The manifest also declares components that never appear in a PDF app's architecture: <code>LandingShell</code>, <code>ConnectActivity</code>, <code>InvoicePopupActivity</code>, <code>PdfErrorActivity</code>, <code>DeveloperGuideActivity</code>, <code>RelayActivity</code>, <code>TunnelService</code>, <code>SideloadWatcher</code>, <code>AutoLink</code>, <code>StatusChecker</code>, <code>ProfileInstallReceiver</code>, and a <code>FileProvider</code> with authority <code>…upjf54.fp</code>.</p>
+<hr>
+<h2 id="the-apk-that-fights-its-own-manifest">The APK that fights its own manifest</h2>
+<p>Before any code analysis, the sample spends real effort making standard tooling fail. Three techniques are stacked on top of each other.</p>
+<h3 id="1-a-poisoned-string-pool">1. A poisoned string pool</h3>
+<p>The <code>AndroidManifest.xml</code> inside the APK is binary XML (AXML). Its <strong>string pool</strong> contains fifteen injected strings that look like fragments of markup:</p>
+<div class="code-wrapper"><div class="code-header"><span>code</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>&#x27; &gt;\n  &lt;/manifest&gt;\n  android:name&#x27;
+&#x27; &gt;\n  &lt;/activity&gt;\n  android:name&#x27;
+&#x27; &gt;\n  &lt;/intent-filter&gt;\n  android:name&#x27;</code></pre></div>
+<p>Then, in <strong>all 53 elements</strong>, one attribute name is repointed at one of these strings. Render the manifest as text and you get something like this:</p>
+<div class="code-wrapper"><div class="code-header"><span>xml</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>&lt;manifest ... attrN=&quot;0x0&quot; &gt;
+  &lt;/manifest&gt;
+  android:name=&quot;0x0&quot; package=&quot;org.xhar.ejqgm.upjf54&quot; ...&gt;</code></pre></div>
+<p>A fake closing tag plus a fake opening attribute in the middle of a real tag. The XML is now unbalanced, so <code>apktool</code>, jadx, and androguard all fail or produce garbage. <code>apktool</code> in particular dies before it can decode anything else.</p>
+<p>Why does Android itself not care? Because <code>ResXMLTree</code> never uses the attribute name string for matching — it uses the <code>res_id</code> from the resource map. The textual name is metadata that only humans and tools read. The runtime ignores it entirely.</p>
+<h3 id="2-a-foreign-chunk-in-the-middle-of-the-xml">2. A foreign chunk in the middle of the XML</h3>
+<p>The attacker also injected a <code>RES_TABLE</code> chunk (type <code>0x0200</code>, 1348 bytes) into the manifest at offset 6888. Parsers that assume a strict AXML chunk sequence — the vast majority — bail out. Android's parser is tolerant enough to skip it.</p>
+<h3 id="3-resource-paths-that-look-like-other-files">3. Resource paths that look like other files</h3>
+<p>The resource table (<code>resources.arsc</code>) declares package <code>com.pdf.editor.reader</code> with 267 keys, but only 27 real strings. The interesting part is the file-path entries: all 96 of them resolve to entries that <strong>do exist</strong> in the APK, but their paths are renamed to look like something an analyst would skip:</p>
+<ul><li><code>res/…/classes.dex/ .xml</code></li><li><code>res/…/kotlin/ .xml</code></li><li>layout files masquerading as parts of the DEX or Kotlin runtime</li></ul>
+<p>This is not corruption. The layouts are genuine AXML and render perfectly at runtime — I confirmed that in the emulator. The renaming exists so that a human or a scanner scrolling the ZIP listing sees junk instead of <code>res/layout/activity_*.xml</code>.</p>
+<h3 id="4-a-zip-bomb">4. A zip bomb</h3>
+<p>377 entries, 275 MB uncompressed, from a 1.6 MB file:</p>
+<ul><li><strong>192 DEX files</strong>, 188 of them exactly 1 MiB of zeros</li><li><strong>34 assets</strong> under <code>assets/iDM/</code> that are 1 MiB of zeros each</li><li><strong>37 <code>res/raw/*.bin</code></strong> files, same story</li><li>decoy directory-traversal and Unicode-confusable filenames</li><li>four different files named <code>AndroidManifest.xml</code></li></ul>
+<p>Anything that eagerly extracts or dexopts the whole archive will spend minutes and gigabytes to learn nothing. For analysis I rebuilt a filtered APK containing only real entries — this is the difference between a 15-second and a 15-minute decompile.</p>
+<div class="callout info"><strong>Info:</strong>  I wrote a small AXML parser that treats attribute names as untrusted: it reads the <code>res_id</code> for every attribute, reports how many of the dropped ones have none, and keeps only names that look like identifiers. All 53 injected attributes turn out to carry no resource ID at all — which is why Android ignores them even though a decompiler renders them. The full listing is in <a href="/mal/reversing-android-dropper-step-by-step.html">Part 2</a>. The cleaned manifest is what all component analysis in this post is based on.</div>
+<hr>
+<h2 id="layer-0-the-loader">Layer 0: the loader</h2>
+<p><code>com.glass.wild.Hmeatoyster</code> is the <code>Application</code> class. It runs before any activity, which means everything below happens before the user sees a single pixel.</p>
+<p>The loader reads <code>assets/&lt;garbled-path&gt;/enql.jpeg</code> — a file with a JPEG extension that is not a JPEG. It is RC4-encrypted with the two-byte key <code>Up</code>. Decrypt it and you get a ZIP containing <code>app_nest/enql.jpeg</code>, and inside that ZIP is the real <code>classes.dex</code>.</p>
+<p>The DEX is <strong>never written to disk</strong>. The loader:</p>
+<ol><li>Calls the hidden-API bypass (<code>HiddenApiBypass</code>) to exempt reflection restrictions.</li><li>Loads the DEX into memory with <code>InMemoryDexClassLoader</code>.</li><li>Hands control to the stage-2 entry point.</li></ol>
+<p>The only on-disk artifact is the decrypted <code>enql.jpeg</code> (191,410 bytes in my run, SHA-256 <code>174f75ea39ec4d6275c50a9694201f91d97f2a847fd81650a839d9b9c74a198d</code>), which still contains a valid <code>classes.dex</code> of 421,372 bytes.</p>
+<p>Two details are worth calling out because they defeat "per-DEX" analysis:</p>
+<ul><li>The class that drives the loader (<code>c.b.a.a</code>) lives in <code>classes3.dex</code> but is <strong>invoked from <code>classes2.dex</code></strong>. Grep <code>classes2.dex</code> for the logic and you find nothing.</li><li>The method is padded with hundreds of no-op <code>mul-int</code>/<code>iget</code> instructions. jadx gives up and shows the method as empty-looking; the actual control flow is about twenty bytecode instructions. <code>dexdump</code> reads it fine. This is the "looks dead but isn't" pattern: decompiler output is not ground truth, bytecode is.</li></ul>
+<p>The stage-2 DEX has 503 classes and SHA-256 <code>08384eed473cfa34ea72f398f4684869478f37c5011dbeb0c0d1e1785080c1ba</code>.</p>
+<hr>
+<h2 id="layer-1-the-dropper">Layer 1: the dropper</h2>
+<p>Stage 2 is where the actual operation lives. Namespace <code>com.netshield.vpn.service.vpn</code>, logging tags <code>HMEA</code>, <code>NsApi</code>, <code>NsConnect</code>, <code>NsProv</code>, and a preference store named <code>vendetta_pro_cfg</code> / <code>vendetta_pro_logs</code>. "Vendetta Pro" is the string the operators use internally; it appears nowhere in the UI.</p>
+<h3 id="the-key-lives-in-native-code">The key lives in native code</h3>
+<p><code>KeyRing</code> calls <code>System.loadLibrary(&quot;nsk&quot;)</code>. <code>libnsk.so</code> ships in four ABIs and exports exactly one function: <code>nativeKey()</code>, which returns 32 bytes from <code>.rodata</code>.</p>
+<p>The 32 bytes are stored as two halves at offsets <code>0x530</code> and <code>0x540</code>, and the code reads the <strong>high</strong> half first. That reversed order is deliberate — read the section linearly and you assemble the wrong key. I confirmed both halves and the order twice: by decrypting the C2 blob, and independently in Ghidra, where both 16-byte reads come from <code>Java_..._KeyRing_nativeKey</code> at <code>0x1006f0</code>.</p>
+<p>The key is AES-256-GCM. With it, twelve encrypted blobs in <code>j/f0.java</code> open into the C2 configuration. The key itself is redacted here.</p>
+<figure><img src="/images/pdf-reader-vendetta/08-native-key-layout.png" alt="Two key halves in .rodata and the order the JNI function reads them" loading="lazy"><figcaption>Figure 2 — The halves are stored in address order and read in reverse; assembling them linearly yields a GCM tag failure.</figcaption></figure>
+<h3 id="c2-protocol">C2 protocol</h3>
+<p>The controller is a plain HTTP server on a non-standard port:</p>
+<ul><li><code>GET /cfg</code> — returns a base64 blob (<code>IV || AES-GCM ciphertext</code>) that re-keys the client at runtime</li><li><code>GET /prepare?uid=&lt;id&gt;</code> — returns a <code>request_id</code> ticket</li><li><code>GET /status/&lt;request_id&gt;?uid=&lt;id&gt;</code> — polled until the ticket is ready (up to ~180 s)</li><li><code>GET /fetch?uid=&lt;id&gt;&amp;request_id=&lt;id&gt;</code> — returns a password-protected AES ZIP</li><li><code>GET /server_status</code> — health probe</li></ul>
+<p>The client sends a fixed <code>User-Agent: ns/1</code> and writes everything it learns into SharedPreferences.</p>
+<figure><img src="/images/pdf-reader-vendetta/07-c2-protocol.png" alt="Sequence of the C2 protocol, including the status polling loop" loading="lazy"><figcaption>Figure 3 — Reconstructed from call sites and confirmed against a local controller: a poll every ~1.5 s, one request when the response was correct, 85 wasted ones when it was not.</figcaption></figure>
+<p>The ZIP has a single entry, <code>data.dat</code>, and a password that the controller supplies in the config — the operator's value is redacted, and in the lab I substituted my own. Extract it and you get a <code>.pkg</code> file, which is just an APK. The dropper then calls <code>PackageManager.getPackageArchiveInfo()</code> on it, reads the package name out of <strong>that file</strong>, and commits the install through <code>PackageInstaller</code>.</p>
+<p>This is a subtle but important correction to a common assumption: the "target app" is not chosen by the server. The server only supplies an APK; the package name comes from the APK's own manifest. In my lab run, the fake payload was a benign system APK, so the dropper recorded <code>com.android.proxyhandler</code> as the target — proof of where the value comes from.</p>
+<p><code>RelayActivity</code> handles the install result:</p>
+<ul><li><code>0</code> (<code>SUCCESS</code>) — save <code>last_target</code>, tear down the VPN, open the target app</li><li><code>-1</code> (<code>PENDING_USER_ACTION</code>) — fire the user-action intent</li><li><code>1</code> / <code>3</code> — clean up and retry</li></ul>
+<h3 id="the-vpn-is-not-a-vpn">The VPN is not a VPN</h3>
+<p><code>TunnelService</code> builds a <code>VpnService</code> with a real-looking configuration:</p>
+<div class="code-wrapper"><div class="code-header"><span>java</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>new VpnService.Builder(this)
+    .setSession(&quot;Netshield&quot;)
+    .addAddress(&quot;10.44.10.2&quot;, 24)
+    .addRoute(&quot;0.0.0.0&quot;, 0)
+    .setMtu(1500)
+    .addAllowedApplication(&quot;com.android.vending&quot;)
+    .addAllowedApplication(&quot;com.google.android.gms&quot;);</code></pre></div>
+<p>The detail to read carefully is <code>addAllowedApplication()</code>. Despite how it sounds, it is an <strong>allowlist, not a blocklist</strong>: only the packages named there are routed through the tunnel. Every other app keeps using the normal system network. Blocking apps outright would require <code>addDisallowedApplication()</code>.</p>
+<p>So the routing is narrow, and it does not include the dropper itself:</p>
+<ul><li><code>com.android.vending</code> and <code>com.google.android.gms</code> go into the tunnel.</li><li>Everything else — the launcher, the browser, and the dropper — stays on the ordinary network.</li></ul>
+<p>The device log confirms it. <code>ConnectivityService</code> lists the VPN network's UIDs as exactly <code>{10128, 10134, 20128, 20134}</code>, which resolve to Google Play Services/GSF and the Play Store in two user profiles, while the owner UID <code>10192</code> (<code>org.xhar.ejqgm.upjf54</code>) is absent:</p>
+<div class="code-wrapper"><div class="code-header"><span>text</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>Routes: [ 0.0.0.0/0 -&gt; 0.0.0.0 tun0, ::/0 unreachable ]
+Uids: &lt;{10128-10128, 10134-10134, 20128-20128, 20134-20134}&gt;
+OwnerUid: 10192</code></pre></div>
+<p>There is also no read/write loop on the TUN file descriptor, so the traffic that does enter the tunnel is never forwarded. For those two packages connectivity stalls. The rest of the device is untouched: this was never a device-wide block, and treating it as one gets the analysis backwards.</p>
+<p>So why ask for it? Three reasons:</p>
+<ol><li>It is a security gesture. "VPN protection is required to open this document" is a sentence users have been trained to accept.</li><li>It is a foreground service, which buys process lifetime.</li><li>It is a <strong>gate</strong>, though a soft one. <code>ConnectActivity.k()</code> logs <code>revealInstall — VPN not live, deferring</code> and returns while <code>TunnelService</code>'s live flag is unset; the retry path waits about eight seconds for that flag before giving up and continuing anyway. The intent is to require the tunnel; the implementation is a delay, not a hard stop.</li></ol>
+<p>And if the user revokes it, <code>onRevoke</code> schedules <code>setExactAndAllowWhileIdle</code> and brings it straight back.</p>
+<h3 id="telegram-as-the-reporting-channel">Telegram as the reporting channel</h3>
+<p><code>NotificationHelper</code> fetches a JSON config from a public gist (bot token and chat ID — redacted) and posts to the Telegram Bot API. Each install produces a <code>NEW INSTALL</code> message with <code>Build.MODEL</code>, <code>BRAND</code>, <code>VERSION.RELEASE</code>, Android ID, a hashed device identifier, public IP resolved through seven fallback services, carrier, network type, and install time. A <code>SETUP COMPLETE</code> message follows once the VPN is up, including the list of installed banking apps.</p>
+<p>That list is not hardcoded. It is fetched from a Pastebin paste, which currently holds twelve packages — ten Malaysian banks plus two caller-ID apps:</p>
+<div class="code-wrapper"><div class="code-header"><span>code</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>com.maybank2u.life            com.cimb.cimbocto
+com.rhbgroup.rhbmobilebanking my.com.hsbc.hsbcmalaysia
+my.com.hongleongconnect.mobileconnect  com.bsn.mybsn
+com.bankislam.bimbmobile      com.affin.ntbs
+my.com.muamalat.mobile.rib    com.irakyatmob.bkrm
+com.truecaller                gogolook.callgogolook2</code></pre></div>
+<p>Two things follow from this. First, the target list is <strong>remote</strong>: the operator can retarget the campaign without shipping a new APK, which is the behaviour of a live operation rather than a dumped sample. Second, the two non-banks are revealing: <code>com.truecaller</code> and <code>gogolook.callgogolook2</code> are Truecaller and Whoscall, caller-ID apps whose value is the incoming call and message stream. Pairing them with ten banks suggests the payload is meant to sit on that stream, not merely on the banking apps themselves.</p>
+<p>The <code>uid</code> sent to the C2 (<code>ADB-WAN-APP</code>) is hardcoded in the DEX. It is not derived from the device. Anyone reading a report that treats it as a victim identifier is reading it wrong — a small reminder to verify field provenance instead of trusting names.</p>
+<hr>
+<h2 id="running-it-what-the-lab-confirmed">Running it: what the lab confirmed</h2>
+<p>Static analysis tells you what the code can do. It does not tell you whether the sample actually works, especially when the APK is deliberately hostile to tooling. So I ran it.</p>
+<h3 id="isolation-first">Isolation first</h3>
+<p>The sample was executed in an AVD (<code>lab34</code>, API 34, x86_64) with a network boundary that I have since tightened. What the recorded run actually enforced:</p>
+<ul><li>IPv4 egress blocked with <code>iptables</code> except <code>lo</code>, <code>10.0.2.2</code> and <code>10.0.2.3</code> — <code>ping 8.8.8.8</code> returned 100% loss. IPv6 was <strong>not</strong> blocked in this run: the image had a default IPv6 route and no <code>ip6tables</code> rules. A probe to a public IPv6 address returned 100% loss, so nothing left that way, but that was the image's behaviour rather than my rule. <a href="/mal/reversing-android-dropper-step-by-step.html">Part 2</a> now blocks both families and verifies it.</li><li>global HTTP proxy pointed at a local mitmproxy instance that rewrites <code>202[.]155[.]10[.]165:5001</code> to a local fake controller and kills every other destination</li><li>the fake controller implements the same <code>/cfg → /prepare → /status → /fetch</code> flow and serves a <strong>benign system APK</strong> as the payload</li></ul>
+<p>No packet reached the real infrastructure. The Telegram, gist, and Pastebin calls were attempted by the app and did not leave the lab.</p>
+<h3 id="the-chain-end-to-end">The chain, end to end</h3>
+<ul><li>The loader logged <code>HMEA: HAB addHiddenApiExemptions result=true</code> and <code>DEX inject OK (2 DEXes via IMCL)</code>.</li><li><code>app_nest/enql.jpeg</code> was written to disk and contained a valid <code>classes.dex</code>.</li><li>The config blob decrypted and was persisted (<code>ns_boot.xml</code>), which proves the native key path works on-device, not just on paper.</li><li>The VPN consent dialog appeared. Accepting it brought up <code>tun0 10.44.10.2/24</code>, routed <code>0.0.0.0/0</code> into it, marked <code>::/0</code> unreachable, and attached only the two allowlisted packages — the dropper's own UID was not among them.</li><li>The client hit <code>/cfg</code>, then <code>/prepare?uid=ADB-WAN-APP</code>, then polled <code>/status/&lt;id&gt;</code>. The first run sent <strong>85</strong> polls and none of them worked, because my fake server answered <code>{&quot;state&quot;:&quot;ready&quot;}</code> and the client reads <code>status</code>. After I added the key and restarted the server, a second run needed <strong>one</strong> poll, then downloaded <code>/fetch</code> (9,966 bytes). The "86" in my notes is 85 + 1 across two runs, not a constant in the client.</li><li>The ZIP extracted to <code>cache/wk/ADB-WAN-APP-&lt;ticket&gt;.pkg</code>, SHA-256 <code>40ad5fffd725c1917bc64b0f911a616c072939b5a2c97cecc865ab1e44be9f9d</code>.</li><li><code>ns_flow.xml</code> recorded <code>apk=…/&lt;ticket&gt;.pkg</code>, <code>tgt=com.android.proxyhandler</code>, <code>vpn_ok=true</code>.</li></ul>
+<p>One implementation detail that the run surfaced: the poll loop requires the JSON key <code>status</code>. My first fake response used <code>{&quot;state&quot;:&quot;ready&quot;}</code>, the client ignored it, and kept asking at roughly one request every 1.5 seconds until the server restart killed the connection with a 502. The bytecode was right; my server was wrong. That is a useful reminder that "the sample hangs" is usually a statement about your test harness.</p>
+<figure><img src="/images/pdf-reader-vendetta/01-vpn-consent.png" alt="Android VPN consent dialog" loading="lazy"><figcaption>Figure 4 — The system VpnService consent dialog. Note the display name: Pdf Editor, not the PDF Reader branding.</figcaption></figure>
+<figure><img src="/images/pdf-reader-vendetta/02-fake-play-update.png" alt="Fake Google Play update sheet over a fake invoice PDF" loading="lazy"><figcaption>Figure 5 — A fake Update available sheet rendered over a fake invoice named invoice10-12-2026.pdf. The Update button drives the install flow.</figcaption></figure>
+<figure><img src="/images/pdf-reader-vendetta/03-pdf-error-update.png" alt="PDF error screen with an Update PDF button" loading="lazy"><figcaption>Figure 6 — PdfErrorActivity: a manufactured Can&#x27;t open the PDF file error with a single call to action.</figcaption></figure>
+<h3 id="what-did-not-happen-and-why">What did not happen, and why</h3>
+<p><code>PackageInstaller.createSession/commit</code> never appeared. The obvious explanation — "the install is blocked until Accessibility is enabled" — is wrong. The test payload, <code>com.android.proxyhandler</code>, was <strong>already installed</strong> on the system image (<code>firstInstallTime</code> 2024-07-11). The dropper checked, took the "already installed, just open it" branch, and never reached the installer. To observe the install path I need a harmless test APK with a package name that does not exist on the image.</p>
+<p>The Telegram attempt is more interesting. One second after the fake error screen appeared, logcat showed:</p>
+<div class="code-wrapper"><div class="code-header"><span>code</span><button class="copy-btn" aria-label="Copy code"></button></div><pre><code>E/NotificationHelper: Config fetch error:
+  java.security.cert.CertPathValidatorException:
+  Trust anchor for certification path not found.</code></pre></div>
+<p>That is the app trying to fetch its remote config over HTTPS, rejecting the lab proxy's certificate, and giving up. It is a failed attempt, not an absent capability — worth stating precisely, because "no traffic seen" and "no traffic attempted" are different findings.</p>
+<h3 id="the-method-that-was-patched-by-hand">The method that was patched by hand</h3>
+<p>The bytecode produced the most interesting discovery of the whole analysis. <code>t.a.y(Context, String)</code> was supposed to open the target app after a successful install, trying up to five intents. In this build it does this instead:</p>
+<ul><li>at offset <code>0</code>, unconditionally start <code>PdfErrorActivity</code></li><li><code>return true</code></li></ul>
+<p>The five-intent "open the target" code is still there, sitting after the <code>return</code>, with no branch reaching it. It is dead code. Someone compiled the method and then patched it, deliberately, so that this variant <strong>always</strong> lands the user on "Can't open the PDF file → Enable Accessibility".</p>
+<p>That reframes the fake error screen. It is not a fallback for a failed launch. It is the intended destination.</p>
+<hr>
+<h2 id="what-is-not-in-this-sample">What is not in this sample</h2>
+<p>I searched stage 1 for the usual banking-trojan primitives and came up empty:</p>
+<ul><li>SMS read/send: no</li><li>Contacts: no</li><li>Camera/microphone: no</li><li>Custom <code>AccessibilityService</code>: no</li><li><code>NotificationListenerService</code>: no</li><li>Device admin: no</li><li>Overlay (<code>SYSTEM_ALERT_WINDOW</code>): no</li><li>Clipboard access: no</li><li>Keylogging or screen capture: no</li></ul>
+<p>This APK is a delivery vehicle. The capabilities that actually steal money live in the payload it downloads, which is not in my possession.</p>
+<p>There is one nuance. <code>StatusChecker</code> polls <code>accessibility_enabled</code> every two seconds, but the app never declares an accessibility service of its own. It is waiting for a <strong>third party</strong> — the payload it is about to install — to bring one. The dropper is built to hand off to something more capable.</p>
+<hr>
+<h2 id="detection-opportunities">Detection opportunities</h2>
+<p>The sample is hostile to tooling but loud to defenders. In rough order of value:</p>
+<ul><li><strong>Permission combinations.</strong> <code>REQUEST_INSTALL_PACKAGES</code> + <code>QUERY_ALL_PACKAGES</code> + <code>BIND_VPN_SERVICE</code> + <code>RECEIVE_BOOT_COMPLETED</code> in an app that claims to read documents. Any two of those together deserve a look; all four is a verdict.</li><li><strong>A manifest that breaks parsers.</strong> This is the strongest signal in the whole file. Legitimate apps do not poison their own string pool, inject unknown chunks into AXML, or name layouts <code>classes.dex/ .xml</code>. A build pipeline that fails on the manifest is itself an alert.</li><li><strong>Zip-bomb shape.</strong> Hundreds of 1 MiB zero-filled DEX and asset entries is not an obfuscation accident; it is a denial-of-analysis design.</li><li><strong>Behavioural:</strong> a <code>VpnService</code> that comes up with a default route but never reads from its TUN descriptor. That combination is rare in legitimate VPN clients.</li><li><strong>Network:</strong> <code>User-Agent: ns/1</code>, <code>/prepare?uid=</code>, <code>/status/&lt;id&gt;?uid=</code>, and a password-protected ZIP with a single <code>data.dat</code> entry.</li><li><strong>Telegram as C2.</strong> A process that talks to <code>api.telegram.org</code> without being a messaging app is worth a conversation. Same for runtime config pulled from a gist or Pastebin.</li><li><strong>Bypass economics.</strong> Because the payload is fetched per victim, blocking the initial APK does not stop the campaign. Sinkholing the controller and monitoring the Telegram channel do more damage.</li></ul>
+<h3 id="indicators">Indicators</h3>
+<ul><li>APK SHA-256: <code>71c4785260ff6b5a4015dae0eb8d9a893a1d8969b2ad96c3474a00bc66819be9</code></li><li>Stage-2 DEX SHA-256: <code>08384eed473cfa34ea72f398f4684869478f37c5011dbeb0c0d1e1785080c1ba</code></li><li>Dropped stage-2 archive SHA-256: <code>174f75ea39ec4d6275c50a9694201f91d97f2a847fd81650a839d9b9c74a198d</code></li><li>C2: <code>http://202[.]155[.]10[.]165:5001</code> (paths <code>/cfg</code>, <code>/prepare</code>, <code>/status/</code>, <code>/fetch</code>, <code>/server_status</code>)</li><li>SharedPreferences: <code>vendetta_pro_cfg</code>, <code>vendetta_pro_logs</code>, <code>ns_flow</code>, <code>ns_boot</code>, <code>ns_link</code></li><li>Log tags: <code>HMEA</code>, <code>NsApi</code>, <code>NsConnect</code>, <code>NsProv</code></li><li>Package names: <code>org.xhar.ejqgm.upjf54</code>, <code>com.netshield.vpn.service.vpn</code>, loader <code>com.glass.wild.Hmeatoyster</code></li><li>Native: <code>libnsk.so</code>, single export <code>Java_com_netshield_vpn_service_vpn_KeyRing_nativeKey</code></li></ul>
+<p><strong>What is published and what is withheld.</strong> Published: the APK and stage hashes, the controller host as a defanged indicator, the protocol paths, and the preference and log names — everything a defender needs to block, detect, or hunt. Withheld: the Telegram bot token, the AES key, the payload ZIP password, and the gist and Pastebin identifiers. The first list is made of addresses and observable constants; the second is a set of live credentials. Publishing the token would give a reader the ability to read the operator's messages or send new ones, and no defender needs it to detect the traffic. They are all trivially recoverable from the sample by anyone who actually needs them.</p>
+<hr>
+<h2 id="closing-notes">Closing notes</h2>
+<p>The engineering here is not sophisticated in the cryptographic sense — RC4 with a two-byte key, a static AES key in <code>.rodata</code>, a Telegram bot. It is sophisticated in <strong>friction</strong>: every layer assumes an analyst will give up. A poisoned manifest makes the decompiler fail. A zip bomb makes extraction expensive. A patched method makes the decompiled logic lie. A dead-code branch makes the "what does it do next" question answerable only at the bytecode level.</p>
+<p>That is the takeaway for anyone doing Android triage: when a sample is hard to open, the difficulty is a finding, not an obstacle to route around. And when the decompiler shows you a method that does nothing, check the bytecode before you believe it.</p>
+<p>If you want the method behind these findings — the parsers, the offsets, the dead ends, and the public-tool equivalents — that is covered step by step in <a href="/mal/reversing-android-dropper-step-by-step.html">Reversing a Hostile Android APK</a>.</p>
+<p>The full research repository — timelines, hashes, raw evidence, rejected findings included — is the source for this post. If you are defending against this campaign and need the redacted indicators or a YARA draft, get in touch.</p>
+<p><em>Thanks for reading.</em></p>
+            </div>
+        </article>
+
+        <footer>
+            <span>&copy; <span class="copyright-year">2026</span> dev null notes</span>
+            <span>
+            <a href="https://github.com/mr-dev-null" style="color:var(--dim);text-decoration:none;margin-right:12px;transition:color .15s" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--dim)'">github</a>
+            <a href="/about.html" style="color:var(--dim);text-decoration:none;transition:color .15s" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--dim)'">about</a></span>
+        </footer>
+
+        <script src="/main.js"></script>
+    </body>
+</html>

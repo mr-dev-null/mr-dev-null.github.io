@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-label="AES key stored in two halves in the native library rodata">
+  <style>
+    .t   { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2328; }
+    .h   { font-size: 16px; font-weight: bold; }
+    .s   { font-size: 13px; fill: #57606a; }
+    .m   { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; }
+  </style>
+
+  <rect width="960" height="470" fill="#ffffff"/>
+  <text x="480" y="34" text-anchor="middle" class="t h">The key is in .rodata — but not in the order you expect</text>
+  <text x="480" y="56" text-anchor="middle" class="t s">32 bytes, two 16-byte halves, read back to front</text>
+
+  <text x="80" y="96" class="t m">.rodata</text>
+
+  <rect x="80" y="108" width="320" height="46" fill="#eef1f4" stroke="#8c959f" stroke-width="1.2"/>
+  <text x="240" y="137" text-anchor="middle" class="t m" fill="#57606a">other constants</text>
+
+  <rect x="400" y="108" width="110" height="46" fill="#fde8e7" stroke="#b3261e" stroke-width="1.6"/>
+  <text x="455" y="136" text-anchor="middle" class="t m" fill="#b3261e">half A</text>
+
+  <rect x="510" y="108" width="110" height="46" fill="#e7f0fd" stroke="#0969da" stroke-width="1.6"/>
+  <text x="565" y="136" text-anchor="middle" class="t m" fill="#0969da">half B</text>
+
+  <rect x="620" y="108" width="260" height="46" fill="#eef1f4" stroke="#8c959f" stroke-width="1.2"/>
+  <text x="750" y="137" text-anchor="middle" class="t m" fill="#57606a">…</text>
+
+  <text x="455" y="178" text-anchor="middle" class="t m" fill="#b3261e">0x530 · read #2</text>
+  <text x="455" y="198" text-anchor="middle" class="t m" fill="#57606a">5e 01 c4 9d …</text>
+
+  <text x="565" y="178" text-anchor="middle" class="t m" fill="#0969da">0x540 · read #1</text>
+  <text x="565" y="198" text-anchor="middle" class="t m" fill="#57606a">13 c6 4d 45 …</text>
+
+  <rect x="280" y="236" width="400" height="72" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.6"/>
+  <text x="480" y="262" text-anchor="middle" class="t m">Java_…_KeyRing_nativeKey</text>
+  <text x="480" y="288" text-anchor="middle" class="t s">the only JNI export · two 16-byte loads</text>
+
+  <rect x="80" y="340" width="800" height="90" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="100" y="366" class="t h">Assemble it linearly and the decrypt fails</text>
+  <text x="100" y="390" class="t s">concatenating half A then half B gives a valid-looking 32-byte key and an AES-GCM tag mismatch —</text>
+  <text x="100" y="410" class="t s">which reads like “wrong key”, not “wrong order”. Confirm the order from the loads, not the addresses.</text>
+
+  <text x="480" y="452" text-anchor="middle" class="t s">not to scale: in the file the halves are adjacent, 16 bytes apart, which is why the address order looks right</text>
+</svg>

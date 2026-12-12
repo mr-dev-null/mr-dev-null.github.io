@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-label="Three-stage delivery chain of the pdf-reader sample">
+  <style>
+    .t   { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2328; }
+    .h   { font-size: 17px; font-weight: bold; }
+    .s   { font-size: 13px; fill: #57606a; }
+    .m   { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; fill: #57606a; }
+    .red { fill: #b3261e; font-weight: bold; }
+    .grn { fill: #1a7f37; font-weight: bold; }
+    .box { fill: #ffffff; stroke: #1f2328; stroke-width: 1.6; rx: 12; }
+    .ghost { fill: #fafbfc; stroke: #8c959f; stroke-width: 1.4; stroke-dasharray: 6 5; rx: 12; }
+    .arrow { stroke: #b3261e; stroke-width: 2.2; fill: none; marker-end: url(#ar); }
+  </style>
+  <defs>
+    <marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b3261e" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="500" fill="#ffffff" />
+  <text x="480" y="34" text-anchor="middle" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="17px" font-weight="bold">One APK, three stages</text>
+  <text x="480" y="56" text-anchor="middle" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">stage 0 ships the loader · stage 1 runs in memory · stage 2 never ships</text>
+
+  
+  <rect class="box" x="40" y="84" width="640" height="104" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="62" y="112" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="17px" font-weight="bold">Stage 0 — inside the 1.6 MB APK</text>
+  <text x="62" y="138" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">Application class <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">com.glass.wild.Hmeatoyster</tspan></text>
+  <text x="62" y="158" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">asset <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">enql.jpeg</tspan> is RC4 (key <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">Up</tspan>) → nested ZIP → <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">classes.dex</tspan></text>
+  <text x="62" y="178" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">injected with <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">InMemoryDexClassLoader</tspan> after a hidden-API bypass</text>
+
+  <text x="700" y="112" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">delivered file</text>
+  <text x="700" y="130" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">…needs install</text>
+
+  <path class="arrow" d="M360 188 L360 220" stroke="#b3261e" stroke-width="2.2" fill="none" marker-end="url(#ar)" />
+  <text x="372" y="210" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">never written to disk</text>
+
+  
+  <rect class="box" x="40" y="220" width="640" height="104" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="62" y="248" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="17px" font-weight="bold">Stage 1 — the dropper, memory only</text>
+  <text x="62" y="274" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">namespace <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">com.netshield.vpn.service.vpn</tspan> · AES key in <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">libnsk.so</tspan></text>
+  <text x="62" y="294" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">C2 negotiation → encrypted ZIP → fake VPN gate → Telegram report</text>
+  <text x="62" y="314" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">drops <tspan class="m" font-family="&quot;DejaVu Sans Mono&quot;, monospace" font-size="12px" fill="#57606a">cache/wk/&lt;uid&gt;-&lt;ticket&gt;.pkg</tspan> and commits the install</text>
+
+  <text x="700" y="248" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">memory +</text>
+  <text x="700" y="266" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">cache dir</text>
+
+  <path class="arrow" d="M360 324 L360 356" stroke="#b3261e" stroke-width="2.2" fill="none" marker-end="url(#ar)" />
+  <text x="372" y="346" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">download on demand</text>
+
+  
+  <rect class="ghost" x="40" y="356" width="640" height="104" fill="#fafbfc" stroke="#8c959f" stroke-width="1.4" stroke-dasharray="6 5" rx="12" />
+  <text x="62" y="384" class="t h red" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="17px" font-weight="bold">Stage 2 — the payload (absent from the sample)</text>
+  <text x="62" y="410" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">a real banking trojan, delivered per victim from the controller</text>
+  <text x="62" y="430" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">overlay / ATS / OTP theft: plausible, never observed here</text>
+  <text x="62" y="450" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">this is why blocking the first APK does not stop the campaign</text>
+
+  <text x="700" y="384" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">attacker server</text>
+  <text x="700" y="402" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">per-victim</text>
+</svg>

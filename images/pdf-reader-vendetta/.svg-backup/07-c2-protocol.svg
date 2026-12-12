@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" role="img" aria-label="C2 protocol sequence reconstructed from the dropper code">
+  <style>
+    .t   { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2328; }
+    .h   { font-size: 16px; font-weight: bold; }
+    .s   { font-size: 13px; fill: #57606a; }
+    .m   { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; }
+  </style>
+  <defs>
+    <marker id="r" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#b3261e"/>
+    </marker>
+    <marker id="b" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#0969da"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="660" fill="#ffffff"/>
+  <text x="480" y="30" text-anchor="middle" class="t h">The download protocol, rebuilt from the call sites</text>
+  <text x="480" y="52" text-anchor="middle" class="t s">no packet was sent to the real controller — this is the client's own logic</text>
+
+  <rect x="120" y="74" width="240" height="46" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.6"/>
+  <text x="240" y="102" text-anchor="middle" class="t h">dropper</text>
+  <rect x="600" y="74" width="240" height="46" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.6"/>
+  <text x="720" y="102" text-anchor="middle" class="t h">controller</text>
+
+  <line x1="240" y1="120" x2="240" y2="470" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="5 6"/>
+  <line x1="720" y1="120" x2="720" y2="470" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="5 6"/>
+
+  <text x="250" y="157" class="t m" fill="#b3261e">GET /cfg</text>
+  <text x="340" y="157" class="t m" fill="#57606a">·  User-Agent: ns/1</text>
+  <line x1="244" y1="166" x2="714" y2="166" stroke="#b3261e" stroke-width="2" marker-end="url(#r)"/>
+  <text x="250" y="191" class="t m" fill="#0969da">200 · base64(IV || AES-GCM)</text>
+  <line x1="716" y1="200" x2="246" y2="200" stroke="#0969da" stroke-width="2" marker-end="url(#b)"/>
+
+  <text x="250" y="231" class="t m" fill="#b3261e">GET /prepare?uid=ADB-WAN-APP</text>
+  <line x1="244" y1="240" x2="714" y2="240" stroke="#b3261e" stroke-width="2" marker-end="url(#r)"/>
+  <text x="250" y="265" class="t m" fill="#0969da">{"request_id": "…"}</text>
+  <line x1="716" y1="274" x2="246" y2="274" stroke="#0969da" stroke-width="2" marker-end="url(#b)"/>
+
+  <rect x="200" y="292" width="560" height="80" rx="8" fill="none" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="216" y="312" class="t m" fill="#1f2328">loop</text>
+  <text x="258" y="312" class="t s">until status = ready · ≈1.5 s between polls</text>
+  <text x="250" y="329" class="t m" fill="#b3261e">GET /status/&lt;id&gt;?uid=…</text>
+  <line x1="244" y1="338" x2="714" y2="338" stroke="#b3261e" stroke-width="2" marker-end="url(#r)"/>
+  <text x="250" y="357" class="t m" fill="#0969da">{"status": "ready"}</text>
+  <line x1="716" y1="366" x2="246" y2="366" stroke="#0969da" stroke-width="2" marker-end="url(#b)"/>
+
+  <text x="250" y="401" class="t m" fill="#b3261e">GET /fetch?uid=…&amp;request_id=…</text>
+  <line x1="244" y1="410" x2="714" y2="410" stroke="#b3261e" stroke-width="2" marker-end="url(#r)"/>
+  <text x="250" y="435" class="t m" fill="#0969da">AES ZIP · single entry data.dat</text>
+  <line x1="716" y1="444" x2="246" y2="444" stroke="#0969da" stroke-width="2" marker-end="url(#b)"/>
+
+  <rect x="40" y="490" width="410" height="118" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="58" y="514" class="t h">In the lab</text>
+  <text x="58" y="536" class="t s">85 pending + 1 ready, across two runs</text>
+  <text x="58" y="556" class="t s">download: 9,966 bytes → .pkg on disk</text>
+  <text x="58" y="576" class="t s">SHA-256 matched what the fake server served</text>
+  <text x="58" y="596" class="t s">then: unzip → getPackageArchiveInfo → install attempt</text>
+
+  <rect x="480" y="490" width="440" height="118" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="498" y="514" class="t h">Two details that cost me time</text>
+  <text x="498" y="536" class="t s">the poll needs the key “status”, not “state”</text>
+  <text x="498" y="556" class="t s">the target package comes from the downloaded APK,</text>
+  <text x="498" y="576" class="t s">not from a server-side target list</text>
+  <text x="498" y="596" class="t s">the ZIP password is static in the config blob</text>
+
+  <text x="480" y="636" text-anchor="middle" class="t m" fill="#57606a">plain HTTP to a bare IP — no TLS, no certificate, nothing to pin. That is why a local proxy sees all of it.</text>
+</svg>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="Isolated lab topology with no internet egress">
+  <style>
+    .t   { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2328; }
+    .h   { font-size: 16px; font-weight: bold; }
+    .s   { font-size: 13px; fill: #57606a; }
+    .m   { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; }
+    .box { fill: #ffffff; stroke: #1f2328; stroke-width: 1.6; rx: 12; }
+    .dash{ fill: #fafbfc; stroke: #8c959f; stroke-width: 1.3; stroke-dasharray: 6 5; rx: 12; }
+    .bad { fill: #fff5f5; stroke: #b3261e; stroke-width: 1.4; rx: 10; }
+    .ok  { fill: #f2fdf4; stroke: #1a7f37; stroke-width: 1.4; rx: 10; }
+    .red { fill: #b3261e; }
+    .grn { fill: #1a7f37; }
+  </style>
+  <defs>
+    <marker id="g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#1a7f37" />
+    </marker>
+    <marker id="r" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#b3261e" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="520" fill="#ffffff" />
+  <text x="480" y="34" text-anchor="middle" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">Lab topology: the sample runs, the internet does not</text>
+  <text x="480" y="56" text-anchor="middle" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">two loopback services on the host, one emulator that cannot route anywhere else</text>
+
+  
+  <rect class="box" x="40" y="90" width="400" height="300" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="60" y="118" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">Host (your machine)</text>
+
+  <rect class="ok" x="60" y="134" width="360" height="58" fill="#f2fdf4" stroke="#1a7f37" stroke-width="1.4" rx="10" />
+  <text x="76" y="156" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">127.0.0.1:5001   fake C2</text>
+  <text x="76" y="178" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">same paths as the real controller, harmless payload</text>
+
+  <rect class="ok" x="60" y="204" width="360" height="58" fill="#f2fdf4" stroke="#1a7f37" stroke-width="1.4" rx="10" />
+  <text x="76" y="226" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">127.0.0.1:8081   mitmproxy</text>
+  <text x="76" y="248" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">map C2 host → fake · kill every other destination</text>
+
+  <rect class="box" x="60" y="274" width="360" height="58" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="76" y="296" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">adb / frida / logs</text>
+  <text x="76" y="318" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">pull prefs, logcat, screenshots, hook the loader</text>
+
+  <text x="60" y="362" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">nothing here listens on a public interface</text>
+
+  
+  <rect class="box" x="560" y="90" width="360" height="300" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="580" y="118" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">Emulator guest (disposable)</text>
+
+  <rect class="box" x="580" y="134" width="320" height="58" fill="#ffffff" stroke="#1f2328" stroke-width="1.6" rx="12" />
+  <text x="596" y="156" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">10.0.2.15  app under test</text>
+  <text x="596" y="178" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">AVD API 34, x86_64, -wipe-data</text>
+
+  <rect class="ok" x="580" y="204" width="320" height="58" fill="#f2fdf4" stroke="#1a7f37" stroke-width="1.4" rx="10" />
+  <text x="596" y="226" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">10.0.2.2  host alias</text>
+  <text x="596" y="248" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">reachable only on the proxy port</text>
+
+  <rect class="bad" x="580" y="274" width="320" height="58" fill="#fff5f5" stroke="#b3261e" stroke-width="1.4" rx="10" />
+  <text x="596" y="296" class="t m red" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">IPv4 + IPv6: everything else REJECT</text>
+  <text x="596" y="318" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">allow lo · 10.0.2.2:8081 · DNS</text>
+
+  
+  <path d="M440 232 L548 232" stroke="#1a7f37" stroke-width="2" fill="none" marker-end="url(#g)" />
+  <text x="494" y="222" text-anchor="middle" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">HTTP proxy</text>
+  <text x="494" y="252" text-anchor="middle" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">10.0.2.2:8081</text>
+
+  
+  <rect class="bad" x="560" y="410" width="360" height="60" fill="#fff5f5" stroke="#b3261e" stroke-width="1.4" rx="10" />
+  <text x="740" y="436" text-anchor="middle" class="t h red" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">real C2 · Telegram · gist</text>
+  <text x="740" y="456" text-anchor="middle" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">never contacted — that is the point</text>
+  <path d="M740 392 L740 408" stroke="#b3261e" stroke-width="2" fill="none" marker-end="url(#r)" />
+  <text x="752" y="404" class="t m red" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">blocked</text>
+
+  
+  <text x="40" y="470" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">Verify the block before you install anything: a failing</text>
+  <text x="40" y="490" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="12px">ping 8.8.8.8</text>
+  <text x="40" y="508" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">is the first evidence that the lab is actually isolated.</text>
+</svg>

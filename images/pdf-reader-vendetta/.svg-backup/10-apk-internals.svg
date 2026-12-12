@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-label="What is inside an APK file">
+  <style>
+    .t   { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2328; }
+    .h   { font-size: 16px; font-weight: bold; }
+    .s   { font-size: 13px; fill: #57606a; }
+    .m   { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }
+    .zip { fill: #ffffff; stroke: #1f2328; stroke-width: 1.8; rx: 12; }
+    .row { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; rx: 8; }
+    .red { fill: #b3261e; }
+    .blu { fill: #0969da; }
+  </style>
+
+  <rect width="960" height="500" fill="#ffffff" />
+  <text x="480" y="34" text-anchor="middle" class="t h" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">An APK is a ZIP with conventions</text>
+  <text x="480" y="56" text-anchor="middle" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">nothing in it is a PDF — and almost nothing in it is plain text</text>
+
+  <rect class="zip" x="70" y="84" width="430" height="360" fill="#ffffff" stroke="#1f2328" stroke-width="1.8" rx="12" />
+  <text x="90" y="112" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">base.apk (zip)</text>
+
+  <rect class="row" x="90" y="126" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="148" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">AndroidManifest.xml</text>
+  <text x="106" y="166" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">binary XML (AXML), chunked, string pool</text>
+
+  <rect class="row" x="90" y="180" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="202" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">resources.arsc</text>
+  <text x="106" y="220" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">resource table: ids, types, file paths</text>
+
+  <rect class="row" x="90" y="234" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="256" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">classes.dex, classes2.dex, …</text>
+  <text x="106" y="274" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">Dalvik bytecode, one class table each</text>
+
+  <rect class="row" x="90" y="288" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="310" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">res/…</text>
+  <text x="106" y="328" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">layouts and drawables, also binary XML</text>
+
+  <rect class="row" x="90" y="342" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="364" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">assets/…</text>
+  <text x="106" y="382" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">raw files, any name, never validated</text>
+
+  <rect class="row" x="90" y="396" width="390" height="46" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" rx="8" />
+  <text x="106" y="418" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">lib/&lt;abi&gt;/*.so · META-INF/</text>
+  <text x="106" y="436" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">native code · signatures and build metadata</text>
+
+  
+  <rect x="560" y="126" width="330" height="120" fill="#fff5f5" stroke="#b3261e" stroke-width="1.2" rx="10" />
+  <text x="576" y="150" class="t h red" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="16px" font-weight="bold">Where this sample cheats</text>
+  <text x="576" y="174" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">manifest attribute names → markup fragments</text>
+  <text x="576" y="194" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">resource paths → names of other files</text>
+  <text x="576" y="214" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">hundreds of zero-filled .dex and .bin entries</text>
+  <text x="576" y="234" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">one real asset, encrypted, with a .jpeg name</text>
+
+  <text x="560" y="290" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">Read it like a ZIP first: sizes, names, counts.</text>
+  <text x="560" y="310" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">Only then parse the formats. Tooling that</text>
+  <text x="560" y="330" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">skips triage is the tooling this sample targets.</text>
+
+  <text x="560" y="380" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">unzip -l · zipinfo -l</text>
+  <text x="560" y="404" class="t m" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">python3 -m zipfile -l</text>
+  <text x="560" y="428" class="t s" font-family="&quot;DejaVu Sans&quot;, Arial, sans-serif" fill="#1f2328" font-size="13px">no Android SDK required for this step</text>
+</svg>
