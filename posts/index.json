@@ -16,6 +16,23 @@
     ]
   },
   {
+    "slug": "reversing-android-dropper-step-by-step",
+    "title": "Reversing a Hostile Android APK, Step by Step — From Poisoned Manifest to C2",
+    "description": "A complete 0-to-100 walkthrough: install the tools, filter the zip bomb, parse a poisoned binary manifest, dump the resource table, recover an in-memory DEX, read the key out of .rodata, rebuild the C2 protocol, and run it in a lab that cannot call home. Every script is included and every output is real.",
+    "category": "mal",
+    "date": "2026-12-12",
+    "reading_time": "45",
+    "tags": [
+      "android",
+      "reverse-engineering",
+      "malware-analysis",
+      "methodology",
+      "jadx",
+      "frida",
+      "ghidra"
+    ]
+  },
+  {
     "slug": "understanding-in-go",
     "title": "Understanding `unsafe` in Go",
     "description": "Go spends a lot of effort convincing you that pointers are tame — bounds-checked slices, no pointer arithmetic, a GC that moves things around behind your back (well, mostly doesn't, but reserves the right to).",
